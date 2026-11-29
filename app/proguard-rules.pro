@@ -1,0 +1,7 @@
+-keep class ai.onnxruntime.** { *; }
+-keep class com.ganji.tts.** { *; }
+-dontwarn ai.onnxruntime.**
+-dontwarn java.lang.management.**
+-dontwarn javax.**
+-dontwarn org.**
+-ignorewarnings

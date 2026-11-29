@@ -1,0 +1,19 @@
+# Android & Gradle
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Signing keys & build outputs (NEVER commit these)
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+
+# Large neural model binaries (distributed via GitHub Releases)
+app/src/main/assets/*.onnx
+app/src/main/assets/*.onnx.data
