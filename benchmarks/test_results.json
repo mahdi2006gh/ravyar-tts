@@ -1,0 +1,41 @@
+{
+  "passed": 7,
+  "total": 7,
+  "tests": [
+    {
+      "name": "required_assets",
+      "passed": true,
+      "detail": "7/7 assets present"
+    },
+    {
+      "name": "fa_lexicon_alphabet",
+      "passed": true,
+      "detail": "15630 entries, 0 incompatible chars"
+    },
+    {
+      "name": "en_tech_ipa_compat",
+      "passed": true,
+      "detail": "488 entries, 0 missing IPA symbols"
+    },
+    {
+      "name": "fa_emoji_dictionary",
+      "passed": true,
+      "detail": "2202 Persian emoji entries"
+    },
+    {
+      "name": "zero_g2p_fast_path",
+      "passed": true,
+      "detail": "zero_g2p=True, g2p=0.24ms, audio=0.70s"
+    },
+    {
+      "name": "bilingual_audio_quality",
+      "passed": true,
+      "detail": "audio=4.01s, RMS=0.0854, RTF=0.181"
+    },
+    {
+      "name": "long_sentence_continuity",
+      "passed": true,
+      "detail": "audio=8.12s, internal_comma_preserved=True"
+    }
+  ]
+}

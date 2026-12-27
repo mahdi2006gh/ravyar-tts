@@ -14,6 +14,16 @@ object PersianNormalizer {
         s = toAsciiDigits(s)
         s = s.replace(Regex("(\\?!|!\\?)+"), "?!").replace(Regex("\\?{2,}"), "?")
             .replace(Regex("!{2,}"), "!").replace(Regex("\\.{2,}|…+"), "…")
+        // جداسازی عدد چسبیده به حروف فارسی (مثل 100مگابایت -> 100 مگابایت)
+        s = Regex("(?<=\\d)(?=[\\u0600-\\u06FF])").replace(s, " ")
+        s = Regex("(?<=[\\u0600-\\u06FF])(?=\\d)").replace(s, " ")
+        // شماره‌های موبایل و تلفن ایران (خوانش طبیعی گروهی به جای میلیارد)
+        s = Regex("\\+98\\s*9(\\d{2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})").replace(s) { m ->
+            "مثبت نود و هشت، نهصد و ${numberToPersian(m.groupValues[1].toLong())}، ${numberToPersian(m.groupValues[2].toLong())}، ${m.groupValues[3].map { digitWord(it) }.joinToString(" ")}"
+        }
+        s = Regex("(?<!\\d)09(\\d{2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})(?!\\d)").replace(s) { m ->
+            "صفر نهصد و ${numberToPersian(m.groupValues[1].toLong())}، ${numberToPersian(m.groupValues[2].toLong())}، ${m.groupValues[3].map { digitWord(it) }.joinToString(" ")}"
+        }
         s = Regex("(?<=\\d)[,٬](?=\\d{3}(?!\\d))").replace(s, "")
 
         s = Regex("(?<!\\d)(\\d{4})/(\\d{1,2})/(\\d{1,2})(?!\\d)").replace(s) { m ->

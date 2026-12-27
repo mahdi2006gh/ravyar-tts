@@ -1,0 +1,113 @@
+{
+  "system": {
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "logical_cores": 2,
+    "os": "Linux 6.6.159+ (x86_64)",
+    "python": "3.13.18",
+    "onnxruntime": "1.32.0"
+  },
+  "primary_threads": 2,
+  "repeats": 3,
+  "thread_scaling": [
+    {
+      "threads": 1,
+      "load_ms": 1759.3,
+      "g2p_ms": 1117.3,
+      "vits_ms": 1177.8,
+      "total_ms": 2295.2,
+      "audio_sec": 6.99,
+      "rtf": 0.3284,
+      "xrt": 3.0,
+      "rss_mb": 393.4
+    },
+    {
+      "threads": 2,
+      "load_ms": 1216.4,
+      "g2p_ms": 781.2,
+      "vits_ms": 890.6,
+      "total_ms": 1671.8,
+      "audio_sec": 6.99,
+      "rtf": 0.2392,
+      "xrt": 4.2,
+      "rss_mb": 474.0
+    }
+  ],
+  "cases": [
+    {
+      "id": "01_intro_persian",
+      "file": "samples/01_intro_persian.wav",
+      "size_kb": 301.0,
+      "title_fa": "معرفی کوتاه راوی‌یار ۳.۰.۰",
+      "category": "معرفی فارسی (G2P + VITS)",
+      "text": "سلام! صدایی که هم‌اکنون می‌شنوید، مستقیم از موتور کاملاً آفلاین راوی‌یار نسخه‌ی سوم پخش می‌شود.",
+      "used_zero_g2p": false,
+      "g2p_ms": 899.7,
+      "vits_ms": 887.5,
+      "total_ms": 1750.3,
+      "audio_sec": 6.99,
+      "rtf": 0.2504,
+      "xrt": 4.0
+    },
+    {
+      "id": "02_talkback_fast_ui",
+      "file": "samples/02_talkback_fast_ui.wav",
+      "size_kb": 82.5,
+      "title_fa": "واکنش سریع منوی صفحه‌خوان (Zero-G2P)",
+      "category": "کوتاه / منو (Zero-G2P)",
+      "text": "تنظیمات صدا و اعلان‌ها",
+      "used_zero_g2p": false,
+      "g2p_ms": 129.3,
+      "vits_ms": 238.5,
+      "total_ms": 355.1,
+      "audio_sec": 1.92,
+      "rtf": 0.1854,
+      "xrt": 5.4
+    },
+    {
+      "id": "03_long_sentence_prosody",
+      "file": "samples/03_long_sentence_prosody.wav",
+      "size_kb": 588.0,
+      "title_fa": "جمله‌ی بلند ویرگول‌دار با پیوستگی لحن",
+      "category": "جمله‌ی بلند ویرگول‌دار",
+      "text": "وقتی متن پر از ویرگول و جزئیات است، راوی‌یار دیگر وسط راه نفس کم نمی‌آورد، لحن جمله را نیمه‌کاره رها نمی‌کند و بدون مکث‌های آزاردهنده، یک‌نفس و پیوسته تا نقطه‌ی پایان پیش می‌رود.",
+      "used_zero_g2p": false,
+      "g2p_ms": 1502.2,
+      "vits_ms": 2221.0,
+      "total_ms": 3723.2,
+      "audio_sec": 13.65,
+      "rtf": 0.2727,
+      "xrt": 3.7
+    },
+    {
+      "id": "04_bilingual_tech",
+      "file": "samples/04_bilingual_tech.wav",
+      "size_kb": 463.0,
+      "title_fa": "خوانش یکپارچه‌ی دوزبانه (فارسی + فناوری انگلیسی)",
+      "category": "دوزبانه‌ی فارسی و انگلیسی",
+      "text": "هنگام کار با TalkBack روی گوشی Samsung و سیستم Android، فایل‌های PDF و APK در Telegram و WhatsApp همراه با Bluetooth و USB کاملاً روان خوانده می‌شوند.",
+      "used_zero_g2p": false,
+      "g2p_ms": 281.8,
+      "vits_ms": 1265.2,
+      "total_ms": 1548.9,
+      "audio_sec": 10.75,
+      "rtf": 0.1441,
+      "xrt": 6.9
+    },
+    {
+      "id": "05_persian_natural_question",
+      "file": "samples/05_persian_natural_question.wav",
+      "size_kb": 294.0,
+      "title_fa": "لحن محاوره‌ای و پرسشی طبیعی",
+      "category": "لحن پرسشی و مکث طبیعی",
+      "text": "شنیدن متن‌های روزمره، پیام‌ها و کتاب‌ها با این شفافیت و سرعت، چطور به نظرتان می‌رسد؟",
+      "used_zero_g2p": false,
+      "g2p_ms": 502.4,
+      "vits_ms": 815.1,
+      "total_ms": 1320.9,
+      "audio_sec": 6.83,
+      "rtf": 0.1935,
+      "xrt": 5.2
+    }
+  ],
+  "peak_rss_mb": 721.5
+}

@@ -1,116 +1,124 @@
 <div dir="rtl">
 
-# 🎙️ راوی‌یار (Ravyar-TTS)
+# راوی‌یار (RavyarTTS) — نسخه‌ی 3.0.0
 
-**موتور تبدیل متن به گفتار فارسی؛ کاملاً آفلاین، متن‌باز، سبک و مجهز به تشخیص عصبی کسره اضافه برای اندروید**
+**موتور تبدیل متن به گفتار کاملاً آفلاین و دوزبانه‌ی فارسی و انگلیسی برای اندروید و صفحه‌خوان‌ها (TalkBack)**
 
-[![Platform](https://img.shields.io/badge/Android-10%2B%20(API%2029%2B)-3DDC84?logo=android&logoColor=white)](https://github.com/mahdi2006gh/ravyar-tts/releases)
-[![Size](https://img.shields.io/badge/APK%20Size-~40.6%20MB-blue)](https://github.com/mahdi2006gh/ravyar-tts/releases)
-[![Runtime](https://img.shields.io/badge/Engine-ONNX%20Runtime%20FP16-orange)](https://onnxruntime.ai/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-success)]()
+[![Version](https://img.shields.io/badge/Version-3.0.0-2ea44f?style=flat-square)](https://github.com/mahdi2006gh/ravyar-tts/releases/tag/v3.0.0)
+[![Tests](https://img.shields.io/badge/Tests-7%2F7%20Passed-2ea44f?style=flat-square)](#تستهای-خودکار-و-تضمین-کیفیت)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20CPU%20ONNX-3ddc84?style=flat-square)](#نصب-و-راهاندازی-اندروید)
+[![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-orange?style=flat-square)](#قابلیتهای-کلیدی-نسخه-300)
 
-**راوی‌یار** یک سرویس سیستمی تبدیل متن به گفتار (`TextToSpeechService`) برای اندروید است که برای پر کردن یک خلأ واقعی ساخته شده: داشتن صدایی طبیعی، ادبی و روان برای خواندن متون سنگین (مانند کتاب‌های حقوقی، ادبی و دانشگاهی) و استفاده روزمره در **TalkBack**، بدون نیاز به اینترنت و با حجم حدود ۴۰ مگابایت.
-
----
-
-## تفاوت راوی‌یار با سایر مدل‌های گیت‌هاب و سرویس‌های اینترنتی چیست؟
-
-بیشتر پروژه‌های TTS فارسی موجود در اینترنت یا به دلیل وابستگی به `eSpeak-NG` در تلفظ فارسی دچار خطای جدی هستند، یا مدل‌های سنگین پایتونی‌اند که فقط روی سرور و کارت گرافیک اجرا می‌شوند. جدول زیر جایگاه دقیق **راوی‌یار** را نشان می‌دهد:
-
-| ویژگی | راوی‌یار (Ravyar-TTS) | eSpeak-NG / موتورهای قدیمی | مدل‌های خام Piper در گیت‌هاب | مدل‌های عصبی سنگین (XTTS، Bark و...) | سرویس‌های آنلاین و ابری |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **اجرای ۱۰۰٪ آفلاین روی CPU گوشی** | ✅ بله | ✅ بله | ⚠️ نیازمند بیلد دستی | ❌ نیازمند GPU / رم بالا | ❌ وابسته به اینترنت |
-| **تشخیص عصبی کسره اضافه و هم‌نویسه** | ✅ بله (`ByT5 G2P`) | ❌ مبتنی بر قانون | ❌ وابسته به eSpeak | ✅ بله | ✅ بله |
-| **کیفیت صدا برای مطالعه طولانی** | ✅ طبیعی و ادبی | ❌ رباتیک و خسته‌کننده | ⚠️ آسیب‌دیده از غلط‌خوانی | ✅ بسیار طبیعی | ✅ طبیعی |
-| **سرویس سیستمی اندروید (TalkBack / کتاب‌خوان)** | ✅ نصب مستقیم (APK) | ✅ بله | ❌ عمدتاً Python/CLI | ❌ خیر | ⚠️ محدود یا غیرممکن |
-| **حجم کل برنامه** | **~۴۰ مگابایت (FP16)** | بسیار کم | ۱۰۰+ مگابایت | ۱ تا ۵ گیگابایت | وابسته به سرور |
-| **پشتیبانی از گوشی‌های ۳۲ بیتی قدیمی** | ✅ نسخه Universal | ✅ بله | ❌ عمدتاً فقط ۶۴ بیتی | ❌ خیر | ✅ بله |
-| **حفظ حریم خصوصی و رایگان بودن** | ✅ متن‌باز و بدون ردیابی | ✅ بله | ✅ بله | ✅ بله | ❌ پولی / ارسال متن به سرور |
+راوی‌یار یک موتور متن‌به-گفتار (`TextToSpeechService`) کاملاً آفلاین با صدای دوزبانه‌ی **لدا** است که برای **طبیعی بودن لحن در جملات بلند**، **خوانش یکپارچه‌ی فارسی و انگلیسی بدون پرش صدا** و **سرعت بلادرنگ در صفحه‌خوان TalkBack** طراحی شده است.
 
 ---
 
-## چرا معماری راوی‌یار متفاوت است؟ (نقاط قوت کلیدی)
+## نمونه‌های صوتی (Audio Samples)
 
-### ۱. حل ریشه‌ای مشکل «کسره اضافه» و هم‌نویسه‌ها
-پاشنه‌آشیل تقریباً تمام موتورهای متن‌باز فارسی (حتی نسخه‌های معمولی **Piper** در گیت‌هاب) استفاده از `eSpeak-NG` به عنوان لایه واج‌نگار (Phonemizer) است. چون زبان فارسی بدون اعراب نوشته می‌شود، روش‌های مبتنی بر قانون نمی‌توانند کسره‌های اضافه زنجیره‌ای یا کلمات هم‌نویسه (مثل *مُهر دادگاه* در برابر *مِهر و محبت*) را از بافت جمله تشخیص دهند.
+برای شنیدن مستقیم در مرورگر می‌توانید [صفحه‌ی دموی صوتی راوی‌یار (GitHub Pages)](https://mahdi2006gh.github.io/ravyar-tts/) را باز کنید یا فایل‌های صوتی زیر را مستقیم بشنوید و دانلود کنید:
 
-**راوی‌یار** به جای eSpeak، از یک مدل عصبی اختصاصی (`persian-g2p-tiny` مبتنی بر معماری ByT5) به عنوان مغز اول استفاده می‌کند تا پیش از تولید صدا، تلفظ دقیق مصوت‌های کوتاه و کسره‌ها را بر اساس معنای جمله استخراج کند.
-
-### ۲. بهینه‌سازی واقعی برای موبایل (FP16 روی ONNX Runtime)
-بسیاری از مدل‌های هوش مصنوعی در گیت‌هاب فقط در نوت‌بوک و روی سرور کار می‌کنند. در راوی‌یار وزن‌های مدل صوتی `Piper VITS (ganji_adabi-medium)` با دقت **FP16** بهینه‌سازی شده‌اند تا:
-* حجم کل اپلیکیشن (به همراه هر دو مدل عصبی و موتور ONNX) به حدود **۴۰.۶ مگابایت** برسد (نصف حجم معمول بدون افت محسوس در شفافیت صدا).
-* تولید صدا به‌صورت زنده و بدون نیاز به اینترنت روی پردازنده معمولی گوشی (CPU) انجام شود.
-* نسخه `universal` (۴۶.۴ مگابایت) روی گوشی‌های اقتصادی و ۳۲ بیتی (`armeabi-v7a`) نیز بدون مشکل نصب و اجرا شود.
-
-### ۳. یکپارچگی کامل با اکوسیستم اندروید
-راوی‌یار سرویس استاندارد **`TextToSpeechService`** اندروید را پیاده‌سازی می‌کند. پس از فعال‌سازی در تنظیمات گوشی، به‌طور خودکار داخل تمام برنامه‌های سازگار کار می‌کند:
-* **دسترس‌پذیری:** صفحه‌خوان **TalkBack** برای کاربران نابینا و کم‌بینا.
-* **کتاب‌خوان‌ها:** Moon+ Reader، ReadEra، Librera، PocketBook و سایر اپلیکیشن‌های مطالعه PDF و EPUB.
-
-### ۴. لایه پردازش زبان فارسی (Kotlin)
-* **نرمال‌سازی هوشمند فارسی:** تبدیل دقیق اعداد، تاریخ‌ها، ساعت‌ها و درصدها به خوانش صحیح فارسی.
-* **لحن‌دهی علائم نگارشی:** تمایز آهنگ گفتار در جملات خبری، پرسشی (`؟`) و تعجبی (`!`).
-* **دیکشنری تلفظ شخصی:** امکان تعریف تلفظ دلخواه برای نام‌های خاص، اختصارات و واژه‌های تخصصی.
-* **خروجی فایل صوتی (WAV):** ذخیره مستقیم متن خوانده‌شده به صورت فایل صوتی باکیفیت و آفلاین.
+| عنوان نمونه | مدت صوت | حجم | فایل صوتی |
+|---|---:|---:|---|
+| **معرفی کوتاه راوی‌یار ۳.۰.۰** | 6.99s | 301.0 KB | [پخش / دانلود WAV](https://github.com/mahdi2006gh/ravyar-tts/raw/main/samples/01_intro_persian.wav) |
+| **واکنش سریع منوی صفحه‌خوان (Zero-G2P)** | 1.92s | 82.5 KB | [پخش / دانلود WAV](https://github.com/mahdi2006gh/ravyar-tts/raw/main/samples/02_talkback_fast_ui.wav) |
+| **جمله‌ی بلند ویرگول‌دار با پیوستگی لحن** | 13.65s | 588.0 KB | [پخش / دانلود WAV](https://github.com/mahdi2006gh/ravyar-tts/raw/main/samples/03_long_sentence_prosody.wav) |
+| **خوانش یکپارچه‌ی دوزبانه (فارسی + فناوری انگلیسی)** | 10.75s | 463.0 KB | [پخش / دانلود WAV](https://github.com/mahdi2006gh/ravyar-tts/raw/main/samples/04_bilingual_tech.wav) |
+| **لحن محاوره‌ای و پرسشی طبیعی** | 6.83s | 294.0 KB | [پخش / دانلود WAV](https://github.com/mahdi2006gh/ravyar-tts/raw/main/samples/05_persian_natural_question.wav) |
 
 ---
 
-## جریان پردازش (Pipeline)
+## قابلیت‌های کلیدی نسخه‌ی 3.0.0
 
-1. **متن ورودی خام** ← دریافت از اپلیکیشن، TalkBack یا محیط تست برنامه
-2. **لایه نرمال‌سازی Kotlin** ← اعمال دیکشنری شخصی، بازنویسی اعداد/تاریخ/درصد و تنظیم علائم نگارشی
-3. **واج‌نگاری عصبی (`persian-g2p-tiny` / ONNX)** ← تشخیص کسره اضافه، مصوت‌های کوتاه و تبدیل به فونتیک (IPA)
-4. **سنتز صدا (`Piper VITS ganji_adabi-medium` / FP16 ONNX)** ← تولید موج صوتی طبیعی و ادبی
-5. **خروجی نهایی** ← پخش زنده از طریق سرویس سیستمی اندروید یا ذخیره به صورت فایل `WAV`
-
----
-
-## نصب و راه‌اندازی
-
-فایل متناسب با گوشی خود را از صفحه **[Releases](https://github.com/mahdi2006gh/ravyar-tts/releases)** دانلود و نصب کنید:
-
-* **`Ravyar-TTS-v1.0.0-arm64.apk`** (~40.6 MB): پیشنهادی برای اکثر گوشی‌های اندروید ۱۰ به بالا (معماری ۶۴ بیتی).
-* **`Ravyar-TTS-v1.0.0-universal.apk`** (~46.4 MB): مناسب برای گوشی‌های ۳۲ بیتی یا دستگاه‌هایی که در نصب نسخه `arm64` خطای ناسازگاری می‌دهند.
-
-### فعال‌سازی به عنوان موتور پیش‌فرض اندروید
-1. وارد **تنظیمات گوشی (Settings)** شوید.
-2. عبارت **Text-to-speech** یا **تبدیل نوشتار به گفتار** را جستجو کنید (معمولاً در بخش *Accessibility / دسترس‌پذیری* یا *General management*).
-3. در قسمت **Preferred engine (موتور برگزیده)**، گزینه **راوی‌یار** را انتخاب کنید.
+- **صدای دوزبانه‌ی یکپارچه‌ی لدا:** خوانش روان متن‌های فارسی و انگلیسی با یک صدای واحد، حفظ کسره‌ی اضافه پیرامون واژه‌های انگلیسی و بدون مکث تغییر زبان.
+- **خط لوله‌ی موازی (Async Prefetch) و پیوستگی جملات بلند:** تولید قطعه‌ی بعدی در پس‌زمینه هم‌زمان با پخش قطعه‌ی فعلی، شروع سریع برای حذف تأخیر ابتدای پاراگراف، حفظ ویرگول‌های داخلی و مدیریت خط‌شکنی‌های تکی.
+- **مسیر سریع Zero-G2P با بیش از ۱۵٬۶۰۰ واژه‌ی فارسی:** کاهش چشمگیر فراخوانی ByT5 هنگام جابه‌جایی در منوها، واکنش آنی در TalkBack و کاهش مصرف رم و باتری.
+- **پشتیبانی کامل از اعراب فارسی (`َ ِ ُ ّ ْ ً ٌ ٍ`)** و **بیش از ۲٬۲۰۰ ایموجی فارسی**.
+- **واژه‌نامه‌ی تخصصی موبایل و صفحه‌خوان انگلیسی (~۴۸۸ واژه):** خوانش دقیق مخفف‌ها (`APK`, `PDF`, `USB`, `VPN`)، ترکیبات حرف و عدد (`5G`, `A57`) و جداسازی خودکار کلمات چسبیده‌ی فارسی و انگلیسی.
+- **بهینه‌سازی رم و کاهش حجم نصب:** آزادسازی هوشمند آرنای ONNX، حذف کتابخانه‌های بلااستفاده (`mips`/`armeabi`) و کاهش حدود ۵ مگابایتی حجم APK.
 
 ---
 
-## بیلد از سورس (Build from Source)
+## بنچمارک واقعی CPU (ONNX Runtime)
 
-به دلیل سبک نگه داشتن مخزن گیت، فایل‌های باینری مدل‌های `.onnx` در بخش **Releases** قرار گرفته‌اند:
-1. مخزن را کلون کنید.
-2. فایل `ravyar-models-v1.0.0.zip` را از بخش [Releases](https://github.com/mahdi2006gh/ravyar-tts/releases/tag/v1.0.0) دانلود کرده و در مسیر `app/src/main/assets/` استخراج کنید.
-3. با Gradle 8.7 و Java 17 دستور `gradle assembleRelease -PabiList=arm64-v8a` را اجرا کنید.
+آزمون زیر با اسکریپت قابل تکرار [`benchmarks/benchmark_cpu.py`](benchmarks/benchmark_cpu.py) (میانه از 3 بار اجرا پس از Warmup) ثبت شده است:
+
+- **پردازنده:** `Intel(R) Xeon(R) CPU @ 2.20GHz` (2 هسته‌ی منطقی)
+- **محیط اجرا:** `Linux 6.6.159+ (x86_64)` • Python `3.13.18` • ONNX Runtime `1.32.0`
+- **اوج مصرف رم فرآیند (RSS):** `721.5 MB`
+
+### عملکرد بر اساس نوع متن (2 رشته‌ی CPU)
+
+| سناریو | مسیر پردازش | زمان G2P | زمان VITS | زمان کل تولید | مدت صوت | RTF (سرعت نسبت به زمان واقعی) |
+|---|---|---:|---:|---:|---:|---:|
+| معرفی فارسی (G2P + VITS) | ByT5 + VITS | 899.7 ms | 887.5 ms | **1750.3 ms** | 6.99 s | **0.2504** (4.0x) |
+| کوتاه / منو (Zero-G2P) | ByT5 + VITS | 129.3 ms | 238.5 ms | **355.1 ms** | 1.92 s | **0.1854** (5.4x) |
+| جمله‌ی بلند ویرگول‌دار | ByT5 + VITS | 1502.2 ms | 2221.0 ms | **3723.2 ms** | 13.65 s | **0.2727** (3.7x) |
+| دوزبانه‌ی فارسی و انگلیسی | ByT5 + VITS | 281.8 ms | 1265.2 ms | **1548.9 ms** | 10.75 s | **0.1441** (6.9x) |
+| لحن پرسشی و مکث طبیعی | ByT5 + VITS | 502.4 ms | 815.1 ms | **1320.9 ms** | 6.83 s | **0.1935** (5.2x) |
+
+### مقیاس‌پذیری بر اساس تعداد رشته‌ی CPU
+
+| تعداد رشته | زمان بارگذاری مدل‌ها | زمان G2P | زمان VITS | زمان کل | RTF (xRT) | مصرف رم (RSS) |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 رشته | 1759.3 ms | 1117.3 ms | 1177.8 ms | **2295.2 ms** | **0.3284** (3.0x) | 393.4 MB |
+| 2 رشته | 1216.4 ms | 781.2 ms | 890.6 ms | **1671.8 ms** | **0.2392** (4.2x) | 474.0 MB |
+
+> *نکته: مقدار `RTF` کمتر از `1.0` به معنای تولید سریع‌تر از زمان واقعی است (برای نمونه `RTF = 0.25` یعنی ۴ برابر سریع‌تر از سرعت پخش).*
 
 ---
 
-## امنیت، اصالت فایل‌ها و مجوزها
+## تست‌های خودکار و تضمین کیفیت
 
-* تمامی نسخه‌های رسمی راوی‌یار با کلید رمزنگاری اختصاصی و دائمی (`com.ravyar.tts`) امضا می‌شوند تا آپدیت‌های آینده بدون پاک شدن تنظیمات و دیکشنری کاربران نصب شوند. کدهای اعتبارسنجی **`SHA-256`** همراه هر نسخه در فایل `SHA256SUMS.txt` منتشر می‌شود.
-* کد منبع پروژه تحت مجوز **[MIT](LICENSE)** منتشر شده است. جزئیات مجوز کتابخانه‌ها و مدل‌های متن‌باز مورد استفاده در فایل **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** درج شده است.
+همه‌ی **7 از 7** آزمون خودکار ([`benchmarks/test_pipeline.py`](benchmarks/test_pipeline.py)) با موفقیت پاس شده‌اند:
+
+| نام آزمون | وضعیت | جزئیات اندازه‌گیری‌شده |
+|---|---|---|
+| `required_assets` | ✅ PASS | 7/7 assets present |
+| `fa_lexicon_alphabet` | ✅ PASS | 15630 entries, 0 incompatible chars |
+| `en_tech_ipa_compat` | ✅ PASS | 488 entries, 0 missing IPA symbols |
+| `fa_emoji_dictionary` | ✅ PASS | 2202 Persian emoji entries |
+| `zero_g2p_fast_path` | ✅ PASS | zero_g2p=True, g2p=0.24ms, audio=0.70s |
+| `bilingual_audio_quality` | ✅ PASS | audio=4.01s, RMS=0.0854, RTF=0.181 |
+| `long_sentence_continuity` | ✅ PASS | audio=8.12s, internal_comma_preserved=True |
+
+### اجرای دوباره‌ی تست‌ها و بنچمارک روی سیستم خودتان
+
+```bash
+pip install -r benchmarks/requirements.txt
+python benchmarks/test_pipeline.py
+python benchmarks/benchmark_cpu.py
+```
 
 ---
 
-## مشارکت در توسعه (Contributing)
+## نصب و راه‌اندازی (اندروید)
 
-اگر در خوانش واژه‌ای خاص خطایی دیدید، پیشنهادی برای بهبود نرمال‌ساز فارسی دارید یا مایل به مشارکت در کدنویسی و تست روی دستگاه‌های مختلف هستید، در بخش **Issues** ثبت کنید یا **Pull Request** بفرستید.
+فایل‌های نصب امضاشده در بخش [Releases](https://github.com/mahdi2006gh/ravyar-tts/releases/tag/v3.0.0) قرار دارند:
+
+1. **`RavyarTTS_v3.0.0-arm64-v8a-signed.apk` (~۴۵ مگابایت):** پیشنهادی برای گوشی‌های اندرویدی ۶۴ بیتی.
+2. **`RavyarTTS_v3.0.0-universal-signed.apk` (~۵۱ مگابایت):** نسخه‌ی جامع ۳۲ و ۶۴ بیتی برای دستگاه‌های قدیمی‌تر.
+
+پس از نصب، از مسیر **تنظیمات ← تبدیل نوشتار به گفتار (Text-to-speech output)** موتور **راوی‌یار** را انتخاب کنید. در صورت به‌روزرسانی از نسخه‌ی قبلی، یک‌بار روی **توقف اجباری (Force Stop)** بزنید.
+
+---
+
+## قدردانی و منابع متن‌باز (Acknowledgments)
+
+توسعه‌ی راوی‌یار نسخه‌ی ۳.۰.۰ با تکیه بر روح هم‌افزایی دنیای متن‌باز و بهره‌گیری از پژوهش‌ها، مدل‌ها و داده‌های ارزشمند جامعه‌ی توسعه‌دهندگان ممکن شد:
+
+- **شادیار خدایاری (Shadyar Khodayari) و [eSpeak NG](https://github.com/espeak-ng/espeak-ng):** برای گردآوری و توسعه‌ی داده‌های واژه‌نامه‌ی استثنائات فارسی (`fa_lexicon.tsv`) و دیکشنری ایموجی فارسی (`fa_emoji.tsv`) مبتنی بر [مخزن واژه‌نامه و ایموجی فارسی](https://github.com/espeak-ng/espeak-ng/tree/master/dictsource).
+- **[مدل و پروژه‌ی مانا (Mana TTS)](https://github.com/MahtaFetrat/ManaTTS-Persian-Tacotron2-Model):** برای ارائه‌ی مدل و داده‌های باز گفتار فارسی.
+- **[مخزن Persian G2P اثر مهدی اللهیاری](https://huggingface.co/OncillaAI):** برای توسعه‌ی مدل آوانویسی عصبی فارسی (ByT5 G2P) و پژوهش‌های باز گفتار فارسی.
+- **[Ailin-TTS](https://github.com/seros66/Ailin-TTS) و [Pokka / pokka-ava](https://github.com/Hashemian01/pokka-ava):** برای ایده‌های مهندسی در مسیر سریع Zero-G2P، حل‌کننده‌ی اعراب فارسی، تراز دقیق بافر PCM و مدیریت خط‌شکنی‌های متن فارسی.
+- **[ONNX Runtime](https://github.com/microsoft/onnxruntime)** و **[Sonic](https://github.com/waywardgeek/sonic)**: برای زیرساخت استنتاج آفلاین و تغییر سرعت گفتار.
+
+> جزئیات کامل مجوزهای نرم‌افزارها، مدل‌ها و واژه‌نامه‌های شخص ثالث در فایل [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) ثبت شده است.
+
+---
+
+## ارتباط و بازخورد
+
+- **کانال تلگرام:** [RavyarTTS](https://t.me/RavyarTTS)
+- **گزارش خطا و پیشنهادها:** بخش [Issues](https://github.com/mahdi2006gh/ravyar-tts/issues)
 
 </div>
-
----
-
-## English Overview
-
-**Ravyar-TTS** (`com.ravyar.tts`) is a lightweight, **100% offline, open-source Persian Text-to-Speech (TTS) engine for Android** implemented as a native `TextToSpeechService` (compatible with TalkBack and e-book readers).
-
-### Key Highlights
-* **Neural Persian G2P (No eSpeak-NG frontend):** Combines `persian-g2p-tiny` (ByT5-based) with an **FP16-optimized Piper VITS (`ganji_adabi-medium`)** voice model on **ONNX Runtime**, solving Persian *ezafe* (کسره اضافه) and homograph disambiguation completely on-device.
-* **Compact Mobile Footprint:** ~**40.6 MB** `arm64` APK and ~**46.4 MB** `universal` APK (with 32-bit `armeabi-v7a` support), running smoothly on mobile CPUs without internet access.
-* **System-Wide Android Integration:** Works natively with TalkBack, Moon+ Reader, ReadEra, and any Android TTS client, with a Kotlin Persian normalizer, punctuation prosody rules, custom pronunciation dictionary, and offline WAV export.
-
-Download signed APKs from [Releases](https://github.com/mahdi2006gh/ravyar-tts/releases) (Android 10 / API 29+). Licensed under the [MIT License](LICENSE); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream attributions.

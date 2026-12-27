@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>راوی‌یار ۳.۰.۰ — نمونه‌صداها و بنچمارک</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Tahoma,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:24px;line-height:1.7}
+    .wrap{max-width:840px;margin:0 auto}
+    h1{margin-top:0;color:#58a6ff}
+    .sub{color:#8b949e;margin-bottom:24px}
+    .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px 20px;margin-bottom:16px}
+    .head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .badge{background:#1f6feb33;color:#79c0ff;border:1px solid #1f6feb66;border-radius:999px;padding:2px 10px;font-size:12px}
+    .sample-text{color:#c9d1d9;margin:10px 0}
+    audio{width:100%;margin:8px 0}
+    .meta{font-size:12px;color:#8b949e}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>راوی‌یار (RavyarTTS) — نسخه‌ی 3.0.0</h1>
+    <p class="sub">نمونه‌صداهای کاملاً آفلاین تولیدشده با مدل دوزبانه‌ی لدا و ONNX Runtime روی CPU (Intel(R) Xeon(R) CPU @ 2.20GHz)</p>
+    
+    <div class="card">
+      <div class="head">
+        <strong>معرفی کوتاه راوی‌یار ۳.۰.۰</strong>
+        <span class="badge">4.0x سریع‌تر از زمان واقعی • RTF 0.2504</span>
+      </div>
+      <p class="sample-text">سلام! صدایی که هم‌اکنون می‌شنوید، مستقیم از موتور کاملاً آفلاین راوی‌یار نسخه‌ی سوم پخش می‌شود.</p>
+      <audio controls preload="none" src="samples/01_intro_persian.wav"></audio>
+      <div class="meta">مدت صوت: 6.99 ثانیه | زمان تولید: 1750.3 میلی‌ثانیه | حجم: 301.0 KB</div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>واکنش سریع منوی صفحه‌خوان (Zero-G2P)</strong>
+        <span class="badge">5.4x سریع‌تر از زمان واقعی • RTF 0.1854</span>
+      </div>
+      <p class="sample-text">تنظیمات صدا و اعلان‌ها</p>
+      <audio controls preload="none" src="samples/02_talkback_fast_ui.wav"></audio>
+      <div class="meta">مدت صوت: 1.92 ثانیه | زمان تولید: 355.1 میلی‌ثانیه | حجم: 82.5 KB</div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>جمله‌ی بلند ویرگول‌دار با پیوستگی لحن</strong>
+        <span class="badge">3.7x سریع‌تر از زمان واقعی • RTF 0.2727</span>
+      </div>
+      <p class="sample-text">وقتی متن پر از ویرگول و جزئیات است، راوی‌یار دیگر وسط راه نفس کم نمی‌آورد، لحن جمله را نیمه‌کاره رها نمی‌کند و بدون مکث‌های آزاردهنده، یک‌نفس و پیوسته تا نقطه‌ی پایان پیش می‌رود.</p>
+      <audio controls preload="none" src="samples/03_long_sentence_prosody.wav"></audio>
+      <div class="meta">مدت صوت: 13.65 ثانیه | زمان تولید: 3723.2 میلی‌ثانیه | حجم: 588.0 KB</div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>خوانش یکپارچه‌ی دوزبانه (فارسی + فناوری انگلیسی)</strong>
+        <span class="badge">6.9x سریع‌تر از زمان واقعی • RTF 0.1441</span>
+      </div>
+      <p class="sample-text">هنگام کار با TalkBack روی گوشی Samsung و سیستم Android، فایل‌های PDF و APK در Telegram و WhatsApp همراه با Bluetooth و USB کاملاً روان خوانده می‌شوند.</p>
+      <audio controls preload="none" src="samples/04_bilingual_tech.wav"></audio>
+      <div class="meta">مدت صوت: 10.75 ثانیه | زمان تولید: 1548.9 میلی‌ثانیه | حجم: 463.0 KB</div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>لحن محاوره‌ای و پرسشی طبیعی</strong>
+        <span class="badge">5.2x سریع‌تر از زمان واقعی • RTF 0.1935</span>
+      </div>
+      <p class="sample-text">شنیدن متن‌های روزمره، پیام‌ها و کتاب‌ها با این شفافیت و سرعت، چطور به نظرتان می‌رسد؟</p>
+      <audio controls preload="none" src="samples/05_persian_natural_question.wav"></audio>
+      <div class="meta">مدت صوت: 6.83 ثانیه | زمان تولید: 1320.9 میلی‌ثانیه | حجم: 294.0 KB</div>
+    </div>
+  </div>
+</body>
+</html>
