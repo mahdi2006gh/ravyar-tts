@@ -84,63 +84,105 @@ object EmojiDictionary {
 
     private fun isSkinTone(cp: Int): Boolean = cp in 0x1F3FB..0x1F3FF
     private fun isRegionalIndicator(cp: Int): Boolean = cp in 0x1F1E6..0x1F1FF
+    private fun isIgnorableMod(cp: Int): Boolean = cp == 0xFE0F || cp == 0xFE0E || isSkinTone(cp)
+    private fun isTagChar(cp: Int): Boolean = cp in 0xE0020..0xE007F
+
+    @Volatile private var firstCpSet: Set<Int> = buildFirstCpSet(map)
+    @Volatile private var maxKeyLen: Int = 8
+
+    private fun buildFirstCpSet(m: Map<String, String>): HashSet<Int> {
+        val s = HashSet<Int>(m.size)
+        for (k in m.keys) {
+            if (k.isNotEmpty()) s.add(k.codePointAt(0))
+        }
+        return s
+    }
 
     fun replaceEmojis(text: String): String {
-        var hasEmoji = false
+        val curMap = map
+        val starters = firstCpSet
+        var hasCandidate = false
         var idx = 0
         while (idx < text.length) {
             val cp = text.codePointAt(idx)
-            if (cp >= 0x2000 && (cp >= 0x1F000 || cp in 0x2190..0x2BFF || cp == 0x203C || cp == 0x2049)) {
-                hasEmoji = true
+            if (cp >= 0x1F000 || cp in 0x2190..0x2BFF || cp == 0x203C || cp == 0x2049 ||
+                cp == 0x20E3 || cp == 0xFE0F || cp == 0x00A9 || cp == 0x00AE
+            ) {
+                hasCandidate = true
                 break
             }
             idx += Character.charCount(cp)
         }
-        if (!hasEmoji) return text
+        if (!hasCandidate) return text
 
+        val maxLen = maxKeyLen
         val sb = StringBuilder(text.length + 32)
+        val keyBuf = StringBuilder(16)
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)
             val step = Character.charCount(cp)
 
-            // پرچم‌های دوکدی (مثل 🇮🇷)
-            if (isRegionalIndicator(cp) && i + step < text.length) {
-                val cp2 = text.codePointAt(i + step)
-                if (isRegionalIndicator(cp2)) {
-                    val step2 = Character.charCount(cp2)
-                    val flag = text.substring(i, i + step + step2)
-                    val label = map[flag]
-                    if (label != null) {
-                        sb.append(' ').append(label).append(' ')
-                        i += step + step2
-                        continue
-                    }
-                }
-            }
-
-            // حذف variation selector / skin tone modifier پس از ایموجی
-            if (cp == 0xFE0F || cp == 0xFE0E || isSkinTone(cp)) {
+            if (isIgnorableMod(cp) || cp == 0x20E3) {
                 i += step
                 continue
             }
 
-            val token = text.substring(i, i + step)
-            val label = map[token]
-            if (label != null) {
-                sb.append(' ').append(label).append(' ')
-                i += step
-                // رد کردن variation selector یا رنگ پوست بلافاصله بعد از ایموجی
-                while (i < text.length) {
-                    val ncp = text.codePointAt(i)
-                    if (ncp == 0xFE0F || ncp == 0xFE0E || isSkinTone(ncp)) {
-                        i += Character.charCount(ncp)
-                    } else break
+            if (cp in starters) {
+                keyBuf.setLength(0)
+                keyBuf.appendCodePoint(cp)
+                var j = i + step
+                var bestLabel: String? = curMap[keyBuf.toString()]
+                var bestEnd = if (bestLabel != null) j else -1
+                var afterZwj = false
+                val startRegional = isRegionalIndicator(cp)
+
+                while (j < text.length && keyBuf.length < maxLen) {
+                    val ncp = text.codePointAt(j)
+                    val nStep = Character.charCount(ncp)
+                    if (isIgnorableMod(ncp)) {
+                        j += nStep
+                        if (bestLabel != null && !afterZwj && bestEnd == j - nStep) {
+                            bestEnd = j
+                        }
+                        continue
+                    }
+                    val canContinue = when {
+                        afterZwj -> true
+                        ncp == 0x200D -> true
+                        ncp == 0x20E3 -> true
+                        startRegional && isRegionalIndicator(ncp) -> true
+                        isTagChar(ncp) -> true
+                        else -> false
+                    }
+                    if (!canContinue) break
+
+                    keyBuf.appendCodePoint(ncp)
+                    j += nStep
+                    afterZwj = (ncp == 0x200D)
+
+                    if (!afterZwj) {
+                        val hit = curMap[keyBuf.toString()]
+                        if (hit != null) {
+                            bestLabel = hit
+                            bestEnd = j
+                        }
+                    }
                 }
-            } else {
-                sb.append(token)
-                i += step
+
+                if (bestLabel != null && bestEnd > i) {
+                    sb.append(' ').append(bestLabel).append(' ')
+                    i = bestEnd
+                    while (i < text.length) {
+                        val tcp = text.codePointAt(i)
+                        if (isIgnorableMod(tcp)) i += Character.charCount(tcp) else break
+                    }
+                    continue
+                }
             }
+
+            sb.append(text, i, i + step)
+            i += step
         }
         return sb.toString()
     }
@@ -167,6 +209,10 @@ object EmojiDictionary {
                     }
                 }
                 merged.putAll(map)
+                var maxL = 8
+                for (k in merged.keys) if (k.length > maxL) maxL = k.length
+                maxKeyLen = maxL.coerceAtMost(28)
+                firstCpSet = buildFirstCpSet(merged)
                 map = merged
                 assetsLoaded = true
             } catch (_: Exception) {

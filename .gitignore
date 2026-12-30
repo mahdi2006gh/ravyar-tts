@@ -17,3 +17,11 @@ keystore.properties
 signing.properties
 *.apk
 *.aab
+
+# Security & Build Hygiene
+*.pfx
+audit_backups/
+.DS_Store
+_audit_backups*/
+*.bak
+*.bak_*

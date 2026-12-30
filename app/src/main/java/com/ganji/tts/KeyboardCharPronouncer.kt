@@ -87,7 +87,17 @@ object KeyboardCharPronouncer {
         ']' to "کروشه بسته",
         '«' to "گیومه باز",
         '»' to "گیومه بسته",
-        '"' to "نقل‌قول"
+        '"' to "نقل‌قول",
+        '$' to "دلار",
+        '€' to "یورو",
+        '&' to "اند",
+        '~' to "مد",
+        '^' to "توان",
+        '|' to "خط عمودی",
+        '<' to "کوچک‌تر از",
+        '>' to "بزرگ‌تر از",
+        '{' to "آکولاد باز",
+        '}' to "آکولاد بسته"
     )
 
     fun transform(text: String, defaultLang: String): String {

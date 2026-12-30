@@ -10,6 +10,7 @@ import java.io.InputStreamReader
  * برای کاهش شدید فراخوانی ByT5 G2P، مصرف باتری کمتر و حفظ کسره‌ی اضافه در جملات.
  */
 object PersianFastLexicon {
+    private val _PRE_RE_1 = Regex("\\s+")
     private class DiacCluster(val ch: Char, val marks: MutableList<Char> = mutableListOf())
 
     private val DIACRITIC_RE = Regex("[\\u064b-\\u0652\\u0670]")
@@ -384,7 +385,7 @@ object PersianFastLexicon {
         allowZeroG2p: Boolean = true,
         g2pLookup: (String) -> String
     ): String {
-        val tokens = span.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = span.trim().split(_PRE_RE_1).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return ""
         val lex = activeLexicon
 
@@ -411,7 +412,7 @@ object PersianFastLexicon {
         val cleanTokens = tokens.map { if (hasDiacritics(it)) stripDiacritics(it) else it }
         val fullRepr1 = g2pLookup(cleanTokens.joinToString(" ")).trim()
         if (fullRepr1.isEmpty()) return ""
-        val rTokens = fullRepr1.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val rTokens = fullRepr1.split(_PRE_RE_1).filter { it.isNotEmpty() }
 
         if (rTokens.size == tokens.size) {
             val out = ArrayList<String>(tokens.size)
@@ -453,7 +454,7 @@ object PersianFastLexicon {
             val cleanBuf = buf.map { if (hasDiacritics(it)) stripDiacritics(it) else it }
             val repr1 = g2pLookup(cleanBuf.joinToString(" ")).trim()
             if (repr1.isNotEmpty()) {
-                val rToks = repr1.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val rToks = repr1.split(_PRE_RE_1).filter { it.isNotEmpty() }
                 if (rToks.size == buf.size) {
                     for (j in buf.indices) {
                         out.add(if (hasDiacritics(buf[j])) applyDiacriticsToRepr1(buf[j], rToks[j]) else rToks[j])

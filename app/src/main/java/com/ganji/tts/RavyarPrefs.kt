@@ -11,7 +11,7 @@ object RavyarPrefs {
     const val PUNCT_MEDIUM = 2    // متوسط (نمادها + پرانتز، کروشه، گیومه، خط تیره)
     const val PUNCT_ALL = 3       // همه‌ی علائم (شامل نقطه، ویرگول، سوال، تعجب)
 
-    const val DEFAULT_LEDA_NOISE = 0.600f
+    const val DEFAULT_LEDA_NOISE = 0.550f
 
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
@@ -61,8 +61,9 @@ object RavyarPrefs {
         val k = "v3_noise_$voiceKey"
         return if (p.contains(k)) {
             val saved = p.getFloat(k, defaultVal)
-            if (kotlin.math.abs(saved - 0.667f) < 0.002f && !p.getBoolean("v301_noise_mig_$voiceKey", false)) {
-                p.edit().putFloat(k, defaultVal).putBoolean("v301_noise_mig_$voiceKey", true).apply()
+            val isLegacyDefault = kotlin.math.abs(saved - 0.667f) < 0.002f || kotlin.math.abs(saved - 0.600f) < 0.002f
+            if (isLegacyDefault && !p.getBoolean("v302_noise_mig_$voiceKey", false)) {
+                p.edit().putFloat(k, defaultVal).putBoolean("v302_noise_mig_$voiceKey", true).apply()
                 defaultVal.coerceIn(0.20f, 0.85f)
             } else {
                 saved.coerceIn(0.20f, 0.85f)

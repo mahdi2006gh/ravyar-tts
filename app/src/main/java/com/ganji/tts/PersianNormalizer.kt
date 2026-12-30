@@ -1,6 +1,26 @@
 package com.ganji.tts
 
 object PersianNormalizer {
+    private val _PRE_RE_1 = Regex("(\\?!|!\\?)+")
+    private val _PRE_RE_2 = Regex("\\?{2,}")
+    private val _PRE_RE_3 = Regex("!{2,}")
+    private val _PRE_RE_4 = Regex("\\.{2,}|…+")
+    private val _PRE_RE_5 = Regex("(?<=\\d)(?=[\\u0600-\\u06FF])")
+    private val _PRE_RE_6 = Regex("(?<=[\\u0600-\\u06FF])(?=\\d)")
+    private val _PRE_RE_7 = Regex("\\+98\\s*9(\\d{2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})")
+    private val _PRE_RE_8 = Regex("(?<!\\d)09(\\d{2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})(?!\\d)")
+    private val _PRE_RE_9 = Regex("(?<=\\d)[,٬](?=\\d{3}(?!\\d))")
+    private val _PRE_RE_10 = Regex("(?<!\\d)(\\d{4})/(\\d{1,2})/(\\d{1,2})(?!\\d)")
+    private val _PRE_RE_11 = Regex("(?<!\\d)(\\d{1,2})/(\\d{1,2})/(\\d{4})(?!\\d)")
+    private val _PRE_RE_12 = Regex("ساعت\\s+(\\d{1,2}):(\\d{2})(?!\\d)")
+    private val _PRE_RE_13 = Regex("(?<!\\d)(\\d{1,2}):(\\d{2})(?!\\d)")
+    private val _PRE_RE_14 = Regex("(?<!\\d)(\\d+(?:[.٫]\\d+)?)\\s*[%٪]")
+    private val _PRE_RE_15 = Regex("[%٪]\\s*(\\d+(?:[.٫]\\d+)?)(?!\\d)")
+    private val _PRE_RE_16 = Regex("(?<![\\d\\w\\u0600-\\u06FF])-(\\d+(?:[.٫]\\d+)?)")
+    private val _PRE_RE_17 = Regex("(?<!\\d)(\\d+)[.٫](\\d+)(?!\\d)")
+    private val _PRE_RE_18 = Regex("\\d+")
+    private val _PRE_RE_19 = Regex("[^\\u0600-\\u06FF\\u200C A-Za-z.,!?;:…\\n-]")
+    private val _PRE_RE_20 = Regex("[ \\t]+")
     private val ones = arrayOf("", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه")
     private val teens = arrayOf("ده", "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")
     private val tens = arrayOf("", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود")
@@ -12,42 +32,42 @@ object PersianNormalizer {
         var s = input.replace('ي', 'ی').replace('ك', 'ک').replace('ة', 'ه')
             .replace('ؤ', 'و').replace('،', ',').replace('؛', ';').replace('؟', '?')
         s = toAsciiDigits(s)
-        s = s.replace(Regex("(\\?!|!\\?)+"), "?!").replace(Regex("\\?{2,}"), "?")
-            .replace(Regex("!{2,}"), "!").replace(Regex("\\.{2,}|…+"), "…")
+        s = s.replace(_PRE_RE_1, "?!").replace(_PRE_RE_2, "?")
+            .replace(_PRE_RE_3, "!").replace(_PRE_RE_4, "…")
         // جداسازی عدد چسبیده به حروف فارسی (مثل 100مگابایت -> 100 مگابایت)
-        s = Regex("(?<=\\d)(?=[\\u0600-\\u06FF])").replace(s, " ")
-        s = Regex("(?<=[\\u0600-\\u06FF])(?=\\d)").replace(s, " ")
+        s = _PRE_RE_5.replace(s, " ")
+        s = _PRE_RE_6.replace(s, " ")
         // شماره‌های موبایل و تلفن ایران (خوانش طبیعی گروهی به جای میلیارد)
-        s = Regex("\\+98\\s*9(\\d{2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})").replace(s) { m ->
+        s = _PRE_RE_7.replace(s) { m ->
             "مثبت نود و هشت، نهصد و ${numberToPersian(m.groupValues[1].toLong())}، ${numberToPersian(m.groupValues[2].toLong())}، ${m.groupValues[3].map { digitWord(it) }.joinToString(" ")}"
         }
-        s = Regex("(?<!\\d)09(\\d{2})[-\\s]?(\\d{3})[-\\s]?(\\d{4})(?!\\d)").replace(s) { m ->
+        s = _PRE_RE_8.replace(s) { m ->
             "صفر نهصد و ${numberToPersian(m.groupValues[1].toLong())}، ${numberToPersian(m.groupValues[2].toLong())}، ${m.groupValues[3].map { digitWord(it) }.joinToString(" ")}"
         }
-        s = Regex("(?<=\\d)[,٬](?=\\d{3}(?!\\d))").replace(s, "")
+        s = _PRE_RE_9.replace(s, "")
 
-        s = Regex("(?<!\\d)(\\d{4})/(\\d{1,2})/(\\d{1,2})(?!\\d)").replace(s) { m ->
+        s = _PRE_RE_10.replace(s) { m ->
             val y = m.groupValues[1].toLong(); val mo = m.groupValues[2].toInt(); val d = m.groupValues[3].toInt()
             if (mo in 1..12 && d in 1..31) "${numberToPersian(d.toLong())}ِ ${months[mo]}ِ ${numberToPersian(y)}" else m.value
         }
-        s = Regex("(?<!\\d)(\\d{1,2})/(\\d{1,2})/(\\d{4})(?!\\d)").replace(s) { m ->
+        s = _PRE_RE_11.replace(s) { m ->
             val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val y = m.groupValues[3].toLong()
             if (mo in 1..12 && d in 1..31) "${numberToPersian(d.toLong())}ِ ${months[mo]}ِ ${numberToPersian(y)}" else m.value
         }
-        s = Regex("ساعت\\s+(\\d{1,2}):(\\d{2})(?!\\d)").replace(s) { m ->
+        s = _PRE_RE_12.replace(s) { m ->
             formatTime(m.groupValues[1].toInt(), m.groupValues[2].toInt())
         }
-        s = Regex("(?<!\\d)(\\d{1,2}):(\\d{2})(?!\\d)").replace(s) { m ->
+        s = _PRE_RE_13.replace(s) { m ->
             val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
             if (h in 0..23 && mi in 0..59) formatTime(h, mi) else m.value
         }
-        s = Regex("(?<!\\d)(\\d+(?:[.٫]\\d+)?)\\s*[%٪]").replace(s) { "${decOrInt(it.groupValues[1])} درصد" }
-        s = Regex("[%٪]\\s*(\\d+(?:[.٫]\\d+)?)(?!\\d)").replace(s) { "${decOrInt(it.groupValues[1])} درصد" }
-        s = Regex("(?<![\\d\\w\\u0600-\\u06FF])-(\\d+(?:[.٫]\\d+)?)").replace(s) { "منفی ${decOrInt(it.groupValues[1])}" }
-        s = Regex("(?<!\\d)(\\d+)[.٫](\\d+)(?!\\d)").replace(s) {
+        s = _PRE_RE_14.replace(s) { "${decOrInt(it.groupValues[1])} درصد" }
+        s = _PRE_RE_15.replace(s) { "${decOrInt(it.groupValues[1])} درصد" }
+        s = _PRE_RE_16.replace(s) { "منفی ${decOrInt(it.groupValues[1])}" }
+        s = _PRE_RE_17.replace(s) {
             "${numberToPersian(it.groupValues[1].toLongOrNull() ?: 0L)} ممیز ${fracToPersian(it.groupValues[2])}"
         }
-        s = Regex("\\d+").replace(s) { m ->
+        s = _PRE_RE_18.replace(s) { m ->
             val raw = m.value
             if ((raw.length >= 4 && raw.startsWith("0")) || raw.length > 14) {
                 raw.map { digitWord(it) }.joinToString(" ")
@@ -56,8 +76,8 @@ object PersianNormalizer {
         s = s.replace("+", " به علاوه ").replace("=", " مساوی ").replace("×", " ضربدر ")
             .replace("÷", " تقسیم بر ").replace("°", " درجه ").replace("\$", " دلار ")
             .replace("€", " یورو ").replace("%", " درصد ").replace("٪", " درصد ")
-        s = s.replace(Regex("[^\\u0600-\\u06FF\\u200C A-Za-z.,!?;:…\\n-]"), " ")
-        return s.replace(Regex("[ \\t]+"), " ").trim()
+        s = s.replace(_PRE_RE_19, " ")
+        return s.replace(_PRE_RE_20, " ").trim()
     }
 
     private fun toAsciiDigits(s: String) = buildString(s.length) {

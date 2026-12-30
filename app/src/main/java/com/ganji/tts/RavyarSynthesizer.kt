@@ -130,6 +130,7 @@ object RavyarSynthesizer {
                 val chunks = CillaNormalizer.prepareChunks(appCtx, run.text, maxChars = 155)
                 streamWithVoiceParams(activeSpkKey) { push ->
                     synchronized(cillaLoaded) {
+                        if (cillaLoaded.isClosed) return@synchronized
                         cillaLoaded.tts.setLanguage("none")
                         cillaLoaded.tts.setTemperature(0.3f)
                         cillaLoaded.tts.setVoice(speaker)
@@ -188,19 +189,19 @@ object RavyarSynthesizer {
                     if (sentences.size <= 1) {
                         for ((chunk, punct) in sentences) {
                             if (isStopped()) break
-                            val samples = TtsEngine.synthesizeChunk(
+                            val (samples, chunkSr) = TtsEngine.synthesizeChunkWithRate(
                                 chunk = chunk,
                                 endPunct = punct,
                                 noiseScale = noiseScale,
                                 lengthScale = 1.0f,
-                                noiseW = 0.80f,
+                                noiseW = 0.70f,
                                 expressiveTone = expressive,
                                 matchLoudness = matchLoudness,
                                 isStopped = isStopped
                             )
                             if (isStopped() || samples.isEmpty()) continue
-                            val aligned = if (TtsEngine.sampleRate != outSr) {
-                                AudioUtils.resampleLinear(samples, TtsEngine.sampleRate, outSr)
+                            val aligned = if (chunkSr != outSr) {
+                                AudioUtils.resampleLinear(samples, chunkSr, outSr)
                             } else samples
                             if (!push(aligned)) break
                             val pauseSec = TtsEngine.pauseForPunct(punct)
@@ -217,27 +218,28 @@ object RavyarSynthesizer {
                             try {
                                 for ((chunk, punct) in sentences) {
                                     if (shouldStop()) break
-                                    val samples = TtsEngine.synthesizeChunk(
+                                    val (samples, chunkSr) = TtsEngine.synthesizeChunkWithRate(
                                         chunk = chunk,
                                         endPunct = punct,
                                         noiseScale = noiseScale,
                                         lengthScale = 1.0f,
-                                        noiseW = 0.80f,
+                                        noiseW = 0.70f,
                                         expressiveTone = expressive,
                                         matchLoudness = matchLoudness,
                                         isStopped = shouldStop
                                     )
                                     if (shouldStop()) break
                                     if (samples.isEmpty()) continue
-                                    val aligned = if (TtsEngine.sampleRate != outSr) {
-                                        AudioUtils.resampleLinear(samples, TtsEngine.sampleRate, outSr)
+                                    val aligned = if (chunkSr != outSr) {
+                                        AudioUtils.resampleLinear(samples, chunkSr, outSr)
                                     } else samples
                                     val item = PrefetchItem(aligned, TtsEngine.pauseForPunct(punct))
                                     while (!shouldStop()) {
                                         if (queue.offer(item, 40, TimeUnit.MILLISECONDS)) break
                                     }
                                 }
-                            } catch (_: Throwable) {
+                            } catch (t: Throwable) {
+                                android.util.Log.e("RavyarTTS", "Prefetch synthesis failed", t)
                             } finally {
                                 val endMarker = PrefetchItem(FloatArray(0), 0f, isEnd = true)
                                 while (!queue.offer(endMarker, 40, TimeUnit.MILLISECONDS)) {

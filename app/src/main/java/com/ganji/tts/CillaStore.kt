@@ -10,13 +10,22 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 
 class LoadedCilla(val tts: PhononTTS, val speakers: List<String>) : AutoCloseable {
+    @Volatile var isClosed: Boolean = false
+        private set
     val defaultSpeaker: String
         get() = when {
             "parisa" in speakers -> "parisa"
             "voice1" in speakers -> "voice1"
             else -> speakers.firstOrNull() ?: "default"
         }
-    override fun close() = tts.close()
+    override fun close() {
+        synchronized(this) {
+            if (!isClosed) {
+                isClosed = true
+                tts.close()
+            }
+        }
+    }
 }
 
 object CillaStore {
@@ -72,18 +81,25 @@ object CillaStore {
     }
 
     fun unload() {
-        synchronized(lock) {
-            try { loaded?.close() } catch (_: Exception) {}
+        val toClose = synchronized(lock) {
+            val cur = loaded
             loaded = null
+            cur
         }
+        try { toClose?.close() } catch (_: Exception) {}
     }
 
     fun deleteModel(ctx: Context) {
-        unload()
-        val dir = modelDir(ctx)
-        if (dir.exists()) dir.deleteRecursively()
         if (RavyarPrefs.getActiveFaEngine(ctx) == "cilla") {
             RavyarPrefs.setActiveFaEngine(ctx, "piper")
+        }
+        unload()
+        synchronized(lock) {
+            val stray = loaded
+            loaded = null
+            if (stray != null) try { stray.close() } catch (_: Exception) {}
+            val dir = modelDir(ctx)
+            if (dir.exists()) dir.deleteRecursively()
         }
     }
 
@@ -126,16 +142,16 @@ object CillaStore {
             val validRoot = findValidModelRoot(tmpRoot, depth = 0)
                 ?: throw IllegalStateException("فایل‌های مدل Cilla-Mini داخل بسته ZIP پیدا نشد.")
             unload()
-            val dest = modelDir(ctx)
-            if (dest.exists()) dest.deleteRecursively()
-            if (validRoot == tmpRoot) {
-                if (!tmpRoot.renameTo(dest)) {
-                    tmpRoot.copyRecursively(dest, overwrite = true)
-                    tmpRoot.deleteRecursively()
+            synchronized(lock) {
+                val stray = loaded
+                loaded = null
+                if (stray != null) try { stray.close() } catch (_: Exception) {}
+                val dest = modelDir(ctx)
+                if (dest.exists()) dest.deleteRecursively()
+                if (!validRoot.renameTo(dest)) {
+                    validRoot.copyRecursively(dest, overwrite = true)
                 }
-            } else {
-                validRoot.copyRecursively(dest, overwrite = true)
-                tmpRoot.deleteRecursively()
+                if (tmpRoot.exists()) tmpRoot.deleteRecursively()
             }
             val speakers = installedSpeakers(ctx)
             val defSpk = when {

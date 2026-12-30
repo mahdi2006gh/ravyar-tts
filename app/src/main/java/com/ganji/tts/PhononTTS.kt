@@ -7,7 +7,7 @@ import com.sun.jna.Pointer
 import com.sun.jna.Structure
 
 class PhononTTS(modelDir: String, lang: String) : AutoCloseable {
-    private var handle: Pointer? =
+    @Volatile private var handle: Pointer? =
         lib.ptts_new(modelDir, 0, lang) ?: throw IllegalStateException(lib.ptts_last_error(null))
     private var onAudio: (FloatArray) -> Boolean = { true }
     private var thrown: Throwable? = null
@@ -44,12 +44,17 @@ class PhononTTS(modelDir: String, lang: String) : AutoCloseable {
         this.onAudio = onAudio
         thrown = null
         val out = Result()
-        val ok = lib.ptts_speak(open(), text, onFrame, null, out)
-        thrown?.let { thrown = null; throw it }
-        check(ok)
-        return out
+        return try {
+            val ok = lib.ptts_speak(open(), text, onFrame, null, out)
+            thrown?.let { thrown = null; throw it }
+            check(ok)
+            out
+        } finally {
+            this.onAudio = { true }
+        }
     }
 
+    @Synchronized
     override fun close() {
         handle?.let { lib.ptts_free(it) }
         handle = null

@@ -7,11 +7,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 object AudioUtils {
+    private inline fun safeSample(v: Float): Float = if (v.isFinite()) v else 0f
+
     fun trimGentle(wav: FloatArray, sr: Int, thr: Float = 0.004f): FloatArray {
         if (wav.size < sr / 20) return wav
         var first = -1; var last = -1
         for (i in wav.indices) {
-            if (abs(wav[i]) >= thr) { if (first < 0) first = i; last = i }
+            val v = safeSample(wav[i])
+            if (v != wav[i]) wav[i] = 0f
+            if (abs(v) >= thr) { if (first < 0) first = i; last = i }
         }
         if (first < 0 || last <= first) return wav
         val out = wav.copyOfRange(max(0, first - sr * 25 / 1000), min(wav.size, last + sr * 45 / 1000))
@@ -28,17 +32,18 @@ object AudioUtils {
 
     fun normalizePeak(wav: FloatArray, ceiling: Float = 0.92f) {
         var pk = 0f
-        for (v in wav) { val a = abs(v); if (a > pk) pk = a }
+        for (i in wav.indices) {
+            val v = safeSample(wav[i])
+            if (v != wav[i]) wav[i] = 0f
+            val a = abs(v)
+            if (a > pk) pk = a
+        }
         if (pk > ceiling && pk > 1e-6f) {
             val g = ceiling / pk
             for (i in wav.indices) wav[i] *= g
         }
     }
 
-    /**
-     * هم‌ترازسازی خالص بلندی صدا (Active RMS) بدون تغییر فرکانس یا جنس صدا
-     * برای یکدست کردن ولوم بین فارسی و انگلیسی
-     */
     fun matchActiveRms(wav: FloatArray, sr: Int, targetRms: Float = 0.16f, maxPeak: Float = 0.94f): FloatArray {
         if (wav.isEmpty()) return wav
         val hop = max(1, (sr * 0.010f).toInt())
@@ -46,7 +51,12 @@ object AudioUtils {
         var activeSqSum = 0.0
         var activeCount = 0
         var pk = 0f
-        for (v in wav) { val a = abs(v); if (a > pk) pk = a }
+        for (i in wav.indices) {
+            val v = safeSample(wav[i])
+            if (v != wav[i]) wav[i] = 0f
+            val a = abs(v)
+            if (a > pk) pk = a
+        }
         if (pk < 1e-4f) return wav
 
         if (wav.size >= win) {
@@ -72,11 +82,11 @@ object AudioUtils {
             for (v in wav) { val d = v.toDouble(); sum += d * d }
             sqrt(sum / wav.size).toFloat()
         }
-        if (curRms < 1e-4f) return wav
+        if (!curRms.isFinite() || curRms < 1e-4f) return wav
         var gain = (targetRms / curRms).coerceIn(0.42f, 2.5f)
         if (pk * gain > maxPeak) gain = maxPeak / pk
         if (abs(gain - 1.0f) < 0.02f) return wav
-        return FloatArray(wav.size) { i -> (wav[i] * gain).coerceIn(-maxPeak, maxPeak) }
+        return FloatArray(wav.size) { i -> (safeSample(wav[i]) * gain).coerceIn(-maxPeak, maxPeak) }
     }
 
     fun resampleLinear(input: FloatArray, fromSr: Int, toSr: Int): FloatArray {
@@ -87,21 +97,23 @@ object AudioUtils {
         val lastIdx = input.size - 1
         for (i in 0 until outLen) {
             val srcPos = i * ratio; val idx = srcPos.toInt()
-            out[i] = if (idx >= lastIdx) input[lastIdx] else {
+            out[i] = if (idx >= lastIdx) safeSample(input[lastIdx]) else {
                 val frac = (srcPos - idx).toFloat()
-                input[idx] * (1f - frac) + input[idx + 1] * frac
+                safeSample(input[idx]) * (1f - frac) + safeSample(input[idx + 1]) * frac
             }
         }
         return out
     }
 
     fun floatToShorts(pcm: FloatArray): ShortArray =
-        ShortArray(pcm.size) { i -> (pcm[i].coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767).toShort() }
+        ShortArray(pcm.size) { i ->
+            (safeSample(pcm[i]).coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767).toShort()
+        }
 
     fun pcm16(pcm: FloatArray): ByteArray {
         val out = ByteArray(pcm.size * 2)
         for (i in pcm.indices) {
-            val s = (pcm[i].coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767)
+            val s = (safeSample(pcm[i]).coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767)
             out[i * 2] = (s and 0xFF).toByte()
             out[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
         }

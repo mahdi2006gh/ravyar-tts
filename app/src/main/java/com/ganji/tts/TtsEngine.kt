@@ -17,12 +17,17 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 object TtsEngine {
-    private const val MODEL_ASSET_VERSION = 28
+    private val _PRE_RE_1 = Regex("(?<=[\\u0600-\\u06FF])(?=[A-Za-z])")
+    private val _PRE_RE_2 = Regex("(?<=[A-Za-z])(?=[\\u0600-\\u06FF])")
+    private val _PRE_RE_3 = Regex("\\n{2,}")
+    private val _PRE_RE_4 = Regex("(?<![.!?…:;\\n])\\n")
+    private val _PRE_RE_5 = Regex("[ \\t]+")
+    private val _PRE_RE_6 = Regex("""(?:[^.!?…\n]|(?<=\d)\.(?=\d))+(?:\?!|[.!?…])?""")
+    private val _PRE_RE_7 = Regex("\\s+")
+    private const val MODEL_ASSET_VERSION = 30
     private const val BUILTIN_MODEL_ASSET = "fa_IR-leda-bilingual.onnx"
     private const val BUILTIN_CONFIG_ASSET = "leda_config.json"
     private val lock = Any()
-    private val voiceLock = Any()
-
     @Volatile private var initialized = false
     @Volatile private var activeVoiceId: String = ""
     @Volatile private var appContext: Context? = null
@@ -32,7 +37,7 @@ object TtsEngine {
     private lateinit var decSession: OrtSession
     private lateinit var ttsSession: OrtSession
 
-    var sampleRate: Int = 22050
+    @Volatile var sampleRate: Int = 22050
         private set
 
     // تنظیمات پایه‌ی مانا (برای سازگاری کامل با صداهای قدیمی واردشده توسط کاربر)
@@ -47,7 +52,7 @@ object TtsEngine {
     @Volatile private var activeNativeProsody: Boolean = true
     @Volatile private var activeDefaultNoiseScale: Float = 0.600f
     @Volatile private var activeDefaultLengthScale: Float = 1.00f
-    @Volatile private var activeDefaultNoiseW: Float = 0.80f
+    @Volatile private var activeDefaultNoiseW: Float = 0.70f
     @Volatile private var hasPadAfterEos: Boolean = false
     @Volatile private var hasSid: Boolean = false
     private var stressBeforeOnset: Boolean = false
@@ -93,15 +98,16 @@ object TtsEngine {
 
     private fun makeTtsOptions(): OrtSession.SessionOptions {
         val cores = Runtime.getRuntime().availableProcessors()
-        val ttsThreads = (cores / 2).coerceIn(2, 4)
+        // روی چیپ‌های ۸ هسته‌ای big.LITTLE (مثل SD870 و SD680)، سقف ۳ نخ همه‌ی کارها را روی هسته‌های Big نگه می‌دارد
+        val ttsThreads = if (cores >= 8) 3 else 2
         return OrtSession.SessionOptions().apply {
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
             setIntraOpNumThreads(ttsThreads)
             setInterOpNumThreads(1)
             setMemoryPatternOptimization(false)
             try {
-                addConfigEntry("session.intra_op.allow_spinning", "0")
+                addConfigEntry("session.intra_op.allow_spinning", "1")
                 addConfigEntry("session.inter_op.allow_spinning", "0")
                 addConfigEntry("session.set_denormal_as_zero", "1")
                 addConfigEntry("session.enable_mem_reuse", "1")
@@ -112,12 +118,12 @@ object TtsEngine {
     fun ensureInitialized(context: Context) {
         val appCtx = context.applicationContext
         appContext = appCtx
-        PersianFastLexicon.loadFromAssets(appCtx)
-        EmojiDictionary.loadFromAssets(appCtx)
         val wantedVoice = VoiceManager.getActiveVoiceId(appCtx)
         if (initialized && activeVoiceId == wantedVoice) return
         synchronized(lock) {
             if (!initialized) {
+                PersianFastLexicon.loadFromAssets(appCtx)
+                EmojiDictionary.loadFromAssets(appCtx)
                 val manaCfgText = appCtx.assets.open("ganji_config.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val manaCfg = JSONObject(manaCfgText)
                 manaBaseSampleRate = manaCfg.getInt("sample_rate")
@@ -146,7 +152,7 @@ object TtsEngine {
 
                 env = OrtEnvironment.getEnvironment()
                 val g2pOpts = OrtSession.SessionOptions().apply {
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
+                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                     setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
                     setIntraOpNumThreads(1)
                     setInterOpNumThreads(1)
@@ -155,11 +161,19 @@ object TtsEngine {
                         addConfigEntry("session.intra_op.allow_spinning", "0")
                         addConfigEntry("session.inter_op.allow_spinning", "0")
                         addConfigEntry("session.set_denormal_as_zero", "1")
+                        addConfigEntry("session.enable_mem_reuse", "1")
                     } catch (_: Exception) {}
                 }
                 try {
-                    encSession = env.createSession(encFile.absolutePath, g2pOpts)
-                    decSession = env.createSession(decFile.absolutePath, g2pOpts)
+                    val tmpEnc = env.createSession(encFile.absolutePath, g2pOpts)
+                    val tmpDec = try {
+                        env.createSession(decFile.absolutePath, g2pOpts)
+                    } catch (e: Throwable) {
+                        try { tmpEnc.close() } catch (_: Exception) {}
+                        throw e
+                    }
+                    encSession = tmpEnc
+                    decSession = tmpDec
                 } finally {
                     try { g2pOpts.close() } catch (_: Exception) {}
                 }
@@ -271,25 +285,23 @@ object TtsEngine {
             try { ttsOpts.close() } catch (_: Exception) {}
         }
         val newHasSid = newSession.inputNames.contains("sid")
-        synchronized(voiceLock) {
-            val oldSession = if (::ttsSession.isInitialized) ttsSession else null
-            ttsSession = newSession
-            hasSid = newHasSid
-            sampleRate = newSr
-            stressBeforeOnset = newStress
-            hasPadAfterEos = newPadAfterEos
-            activePhonemeStyle = if (isLedaStyle) "leda" else "mana"
-            activeBilingual = newBilingual
-            activeNativeProsody = newNativeProsody
-            activeDefaultNoiseScale = newDefNs
-            activeDefaultLengthScale = newDefLs
-            activeDefaultNoiseW = newDefNw
-            r1Map.clear(); r1Map.putAll(newR1Map)
-            idMap.clear(); idMap.putAll(newIdMap)
-            activeVoiceId = voiceId
-            shortAudioCache.evictAll()
-            try { oldSession?.close() } catch (_: Exception) {}
-        }
+        val oldSession = if (::ttsSession.isInitialized) ttsSession else null
+        ttsSession = newSession
+        hasSid = newHasSid
+        sampleRate = newSr
+        stressBeforeOnset = newStress
+        hasPadAfterEos = newPadAfterEos
+        activePhonemeStyle = if (isLedaStyle) "leda" else "mana"
+        activeBilingual = newBilingual
+        activeNativeProsody = newNativeProsody
+        activeDefaultNoiseScale = newDefNs
+        activeDefaultLengthScale = newDefLs
+        activeDefaultNoiseW = newDefNw
+        r1Map.clear(); r1Map.putAll(newR1Map)
+        idMap.clear(); idMap.putAll(newIdMap)
+        activeVoiceId = voiceId
+        shortAudioCache.evictAll()
+        try { oldSession?.close() } catch (_: Exception) {}
     }
 
     private fun extractAssetIfNeeded(context: Context, assetName: String, force: Boolean): File {
@@ -322,21 +334,21 @@ object TtsEngine {
 
         // جداسازی خودکار کلمات چسبیده‌ی فارسی و انگلیسی (مثل «برنامهAndroid» یا «گوشیA57» یا «iOSو»)
         val scriptSeparated = withDict
-            .replace(Regex("(?<=[\\u0600-\\u06FF])(?=[A-Za-z])"), " ")
-            .replace(Regex("(?<=[A-Za-z])(?=[\\u0600-\\u06FF])"), " ")
+            .replace(_PRE_RE_1, " ")
+            .replace(_PRE_RE_2, " ")
 
         // اگر متن کاملاً انگلیسی باشد (در حالت صدای دوزبانه‌ی لدا)، نرمالایزر اعداد فارسی اجرا نشود
         val pureEnglish = activeBilingual && !hasPersianLetters(scriptSeparated) && hasLatinLetters(scriptSeparated)
         // جمع‌کردن خط‌شکنی‌های تکی وسط پاراگراف (ایده‌ی pokka-ava) و حفظ خط خالی به‌عنوان پایان پاراگراف
         val normalized = (if (pureEnglish) scriptSeparated else PersianNormalizer.normalize(scriptSeparated))
             .replace('،', ',').replace('؛', ';').replace('؟', '?')
-            .replace(Regex("\\n{2,}"), "\u0000PARA\u0000")
-            .replace(Regex("(?<![.!?…:;\\n])\\n"), " ")
+            .replace(_PRE_RE_3, "\u0000PARA\u0000")
+            .replace(_PRE_RE_4, " ")
             .replace("\u0000PARA\u0000", "\n")
-            .replace(Regex("[ \\t]+"), " ")
+            .replace(_PRE_RE_5, " ")
 
         // برش اصلی فقط روی پایان واقعی جمله؛ ویرگول و نقطه‌ویرگول داخل جمله حفظ می‌شوند تا لحن پیوسته بماند
-        val rawParts = Regex("""(?:[^.!?…\n]|(?<=\d)\.(?=\d))+(?:\?!|[.!?…])?""").findAll(normalized)
+        val rawParts = _PRE_RE_6.findAll(normalized)
             .map { it.value.trim() }
             .filter { it.isNotEmpty() }
             .toList()
@@ -359,7 +371,7 @@ object TtsEngine {
             if (clean.length <= effectiveMax) {
                 result.add(clean to endPunct)
             } else {
-                val words = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val words = clean.split(_PRE_RE_7).filter { it.isNotEmpty() }
                 val buf = StringBuilder()
                 for (i in words.indices) {
                     val w = words[i]
@@ -447,8 +459,8 @@ object TtsEngine {
             }
             return String(out)
         }
-        val sws = src.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val rws = repr1.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val sws = src.trim().split(_PRE_RE_7).filter { it.isNotEmpty() }
+        val rws = repr1.trim().split(_PRE_RE_7).filter { it.isNotEmpty() }
         return if (sws.size == rws.size) {
             sws.indices.joinToString(" ") { fixPair(sws[it], rws[it]) }
         } else fixPair(src, repr1)
@@ -477,7 +489,7 @@ object TtsEngine {
         g2pCache.get(trimmed)?.let { return it }
         if (trimmed.length <= 72) return runG2PWindow(trimmed, isStopped)
 
-        val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = trimmed.split(_PRE_RE_7).filter { it.isNotEmpty() }
         val parts = ArrayList<String>()
         val buf = StringBuilder()
         for (w in words) {
@@ -514,12 +526,14 @@ object TtsEngine {
             OnnxTensor.createTensor(env, LongBuffer.wrap(attnArr), longArrayOf(1L, attnArr.size.toLong())).use { attnTensor ->
                 encSession.run(mapOf("input_ids" to inTensor, "attention_mask" to attnTensor)).use { encRes ->
                     val ehTensor = encRes.get(0) as OnnxTensor
-                    val outIds = ArrayList<Long>(64)
-                    outIds.add(0L)
+                    val decBuf = LongArray(maxSteps + 1)
+                    decBuf[0] = 0L
+                    var decLen = 1
+                    var rowBuf = FloatArray(384)
                     for (step in 0 until maxSteps) {
                         if (isStopped()) return ""
-                        val decArr = LongArray(outIds.size) { outIds[it] }
-                        OnnxTensor.createTensor(env, LongBuffer.wrap(decArr), longArrayOf(1L, decArr.size.toLong())).use { decIn ->
+                        val decArr = decBuf.copyOf(decLen)
+                        OnnxTensor.createTensor(env, LongBuffer.wrap(decArr), longArrayOf(1L, decLen.toLong())).use { decIn ->
                             decSession.run(
                                 mapOf(
                                     "decoder_input_ids" to decIn,
@@ -531,29 +545,34 @@ object TtsEngine {
                                 val shape = logitsTensor.info.shape
                                 val seqLen = shape[1].toInt()
                                 val vocab = shape[2].toInt()
+                                if (rowBuf.size < vocab) rowBuf = FloatArray(vocab)
                                 val fb = logitsTensor.floatBuffer
-                                val offset = (seqLen - 1) * vocab
+                                fb.position((seqLen - 1) * vocab)
+                                fb.get(rowBuf, 0, vocab)
                                 var bestIdx = 0
                                 var bestVal = Float.NEGATIVE_INFINITY
                                 for (v in 0 until vocab) {
-                                    val score = fb.get(offset + v)
+                                    val score = rowBuf[v]
                                     if (score > bestVal) {
                                         bestVal = score
                                         bestIdx = v
                                     }
                                 }
                                 if (bestIdx == 1) {
-                                    val decoded = decodeBytes(outIds)
+                                    val list = ArrayList<Long>(decLen)
+                                    for (k in 0 until decLen) list.add(decBuf[k])
+                                    val decoded = decodeBytes(list)
                                     if (decoded.isNotEmpty()) g2pCache.put(chunk, decoded)
                                     return decoded
                                 }
-                                outIds.add(bestIdx.toLong())
+                                decBuf[decLen++] = bestIdx.toLong()
                             }
                         }
                     }
-                    val decoded = decodeBytes(outIds)
-                    if (decoded.isNotEmpty()) g2pCache.put(chunk, decoded)
-                    return decoded
+                    // رسیدن به maxSteps بدون EOS: خروجی ممکن است بریده باشد، پس در g2pCache ذخیره نمی‌شود
+                    val list = ArrayList<Long>(decLen)
+                    for (k in 0 until decLen) list.add(decBuf[k])
+                    return decodeBytes(list)
                 }
             }
         }
@@ -601,7 +620,7 @@ object TtsEngine {
 
     private fun repr1ToLedaIpa(repr1: String): String {
         val out = ArrayList<String>()
-        for (rw in repr1.split(Regex("\\s+"))) {
+        for (rw in repr1.split(_PRE_RE_7)) {
             val w = reprWordToLedaIpa(rw)
             if (w.isNotEmpty()) out.add(w)
         }
@@ -614,7 +633,7 @@ object TtsEngine {
         val iS = r1Map["i"] ?: "i"
         val yS = r1Map["y"] ?: "j"
 
-        for (rw in repr1.split(Regex("\\s+"))) {
+        for (rw in repr1.split(_PRE_RE_7)) {
             if (rw.isEmpty()) continue
             val bare = rw.removePrefix("?").replace("-", "")
             if (bare == "o" && wordsIpa.isNotEmpty()) {
@@ -714,12 +733,12 @@ object TtsEngine {
                 lastEnd = m.range.last + 1
             }
             masked.append(chunk.substring(lastEnd))
-            val maskedStr = masked.toString().replace(Regex("\\s+"), " ").trim()
+            val maskedStr = masked.toString().replace(_PRE_RE_7, " ").trim()
 
             val repr1 = enforceSibilants(maskedStr, runG2P(maskedStr, isStopped, allowZeroG2p = false))
             if (repr1.isNotEmpty() && !isStopped()) {
-                val maskedWords = maskedStr.split(Regex("\\s+")).filter { it.isNotEmpty() }
-                val reprWords = repr1.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val maskedWords = maskedStr.split(_PRE_RE_7).filter { it.isNotEmpty() }
+                val reprWords = repr1.split(_PRE_RE_7).filter { it.isNotEmpty() }
                 val outTokens = ArrayList<String>(reprWords.size)
                 var matchedCount = 0
 
@@ -869,12 +888,30 @@ object TtsEngine {
         endPunct: String,
         noiseScale: Float = 0.600f,
         lengthScale: Float = 1.0f,
-        noiseW: Float = 0.80f,
+        noiseW: Float = 0.70f,
         expressiveTone: Boolean = true,
         matchLoudness: Boolean = true,
         isStopped: () -> Boolean = { false }
-    ): FloatArray = synchronized(voiceLock) {
-        synthesizeChunkInternal(chunk, endPunct, noiseScale, lengthScale, noiseW, expressiveTone, matchLoudness, isStopped)
+    ): FloatArray = synthesizeChunkWithRate(
+        chunk, endPunct, noiseScale, lengthScale, noiseW, expressiveTone, matchLoudness, isStopped
+    ).first
+
+    fun synthesizeChunkWithRate(
+        chunk: String,
+        endPunct: String,
+        noiseScale: Float = 0.600f,
+        lengthScale: Float = 1.0f,
+        noiseW: Float = 0.70f,
+        expressiveTone: Boolean = true,
+        matchLoudness: Boolean = true,
+        isStopped: () -> Boolean = { false }
+    ): Pair<FloatArray, Int> {
+        if (isStopped()) return FloatArray(0) to sampleRate
+        return synchronized(lock) {
+            if (isStopped()) return@synchronized FloatArray(0) to sampleRate
+            val wav = synthesizeChunkInternal(chunk, endPunct, noiseScale, lengthScale, noiseW, expressiveTone, matchLoudness, isStopped)
+            wav to sampleRate
+        }
     }
 
     private fun synthesizeChunkInternal(
@@ -882,7 +919,7 @@ object TtsEngine {
         endPunct: String,
         noiseScale: Float = 0.600f,
         lengthScale: Float = 1.0f,
-        noiseW: Float = 0.80f,
+        noiseW: Float = 0.70f,
         expressiveTone: Boolean = true,
         matchLoudness: Boolean = true,
         isStopped: () -> Boolean = { false }
@@ -895,49 +932,47 @@ object TtsEngine {
             shortAudioCache.get(cacheKey)?.let { return it }
         }
 
-        synchronized(lock) {
-            if (isStopped()) return FloatArray(0)
+        if (isStopped()) return FloatArray(0)
 
-            val ipaBody = chunkToIpaPreservingPunct(chunk, isStopped)
-            if (ipaBody.isEmpty() || isStopped()) return FloatArray(0)
+        val ipaBody = chunkToIpaPreservingPunct(chunk, isStopped)
+        if (ipaBody.isEmpty() || isStopped()) return FloatArray(0)
 
-            val vp = mapEndPunct(endPunct)
-            val fullIpa = if (vp.isNotEmpty() && !ipaBody.endsWith(vp)) "$ipaBody$vp" else ipaBody
-            val ids = ipaToIds(fullIpa)
-            if (ids.size <= 3) return FloatArray(0)
+        val vp = mapEndPunct(endPunct)
+        val fullIpa = if (vp.isNotEmpty() && !ipaBody.endsWith(vp)) "$ipaBody$vp" else ipaBody
+        val ids = ipaToIds(fullIpa)
+        if (ids.size <= 3) return FloatArray(0)
 
-            var rawWav: FloatArray
-            if (activeNativeProsody) {
-                // صدای لدا: پیش‌فرض 0.667 و هماهنگی خودکار noise_w (0.80 در حالت پیش‌فرض) با اسلایدر کاربر
-                val ns = noiseScale.coerceIn(0.20f, 0.85f)
-                val ls = (lengthScale * activeDefaultLengthScale).coerceIn(0.45f, 2.0f)
-                val nw = (activeDefaultNoiseW + (ns - activeDefaultNoiseScale) * 0.50f).coerceIn(0.55f, 0.88f)
-                rawWav = runVits(ids, ns, ls, nw)
-            } else {
-                var ns = noiseScale.coerceIn(0.20f, 0.80f)
-                var ls = (lengthScale * activeDefaultLengthScale).coerceIn(0.45f, 2.0f)
-                var nw = noiseW.coerceIn(0.20f, 0.90f)
-                if (expressiveTone) {
-                    when (endPunct) {
-                        "?" -> { ns = (ns + 0.08f).coerceAtMost(0.75f); nw = (nw + 0.10f).coerceAtMost(0.88f); ls = (ls * 0.98f).coerceAtLeast(0.55f) }
-                        "!" -> { ns = (ns + 0.10f).coerceAtMost(0.75f); nw = (nw + 0.12f).coerceAtMost(0.88f); ls = (ls * 0.94f).coerceAtLeast(0.55f) }
-                        "?!" -> { ns = (ns + 0.12f).coerceAtMost(0.75f); nw = (nw + 0.14f).coerceAtMost(0.88f); ls = (ls * 0.95f).coerceAtLeast(0.55f) }
-                        "…" -> { ls = (ls * 1.08f).coerceAtMost(1.80f) }
-                    }
+        var rawWav: FloatArray
+        if (activeNativeProsody) {
+            // صدای لدا: پیش‌فرض 0.667 و هماهنگی خودکار noise_w (0.80 در حالت پیش‌فرض) با اسلایدر کاربر
+            val ns = noiseScale.coerceIn(0.20f, 0.85f)
+            val ls = (lengthScale * activeDefaultLengthScale).coerceIn(0.45f, 2.0f)
+            val nw = (activeDefaultNoiseW + (ns - activeDefaultNoiseScale) * 0.50f).coerceIn(0.55f, 0.88f)
+            rawWav = runVits(ids, ns, ls, nw)
+        } else {
+            var ns = noiseScale.coerceIn(0.20f, 0.80f)
+            var ls = (lengthScale * activeDefaultLengthScale).coerceIn(0.45f, 2.0f)
+            var nw = noiseW.coerceIn(0.20f, 0.90f)
+            if (expressiveTone) {
+                when (endPunct) {
+                    "?" -> { ns = (ns + 0.08f).coerceAtMost(0.75f); nw = (nw + 0.10f).coerceAtMost(0.88f); ls = (ls * 0.98f).coerceAtLeast(0.55f) }
+                    "!" -> { ns = (ns + 0.10f).coerceAtMost(0.75f); nw = (nw + 0.12f).coerceAtMost(0.88f); ls = (ls * 0.94f).coerceAtLeast(0.55f) }
+                    "?!" -> { ns = (ns + 0.12f).coerceAtMost(0.75f); nw = (nw + 0.14f).coerceAtMost(0.88f); ls = (ls * 0.95f).coerceAtLeast(0.55f) }
+                    "…" -> { ls = (ls * 1.08f).coerceAtMost(1.80f) }
                 }
-                rawWav = runVits(ids, ns, ls, nw)
-                if (expressiveTone) rawWav = applyExpressiveContour(rawWav, endPunct)
             }
-
-            var finalWav = trimSafe(rawWav, endPunct.isEmpty() || endPunct == "~")
-            if (matchLoudness && finalWav.isNotEmpty()) {
-                finalWav = AudioUtils.matchActiveRms(finalWav, sampleRate, targetRms = 0.16f, maxPeak = 0.94f)
-            }
-            if (cacheable && finalWav.isNotEmpty()) {
-                shortAudioCache.put(cacheKey, finalWav)
-            }
-            return finalWav
+            rawWav = runVits(ids, ns, ls, nw)
+            if (expressiveTone) rawWav = applyExpressiveContour(rawWav, endPunct)
         }
+
+        var finalWav = trimSafe(rawWav, endPunct.isEmpty() || endPunct == "~")
+        if (matchLoudness && finalWav.isNotEmpty()) {
+            finalWav = AudioUtils.matchActiveRms(finalWav, sampleRate, targetRms = 0.16f, maxPeak = 0.94f)
+        }
+        if (cacheable && finalWav.isNotEmpty()) {
+            shortAudioCache.put(cacheKey, finalWav)
+        }
+        return finalWav
     }
 
     private fun runVits(ids: LongArray, ns: Float, ls: Float, nw: Float): FloatArray {
@@ -956,7 +991,7 @@ object TtsEngine {
                             tSid = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(0L)), longArrayOf(1L))
                             feeds["sid"] = tSid
                         }
-                        val shouldShrink = ids.size >= 340 || ((++vitsRunCount) % 16 == 0)
+                        val shouldShrink = ids.size >= 450 || ((++vitsRunCount) % 48 == 0)
                         if (shouldShrink) {
                             OrtSession.RunOptions().use { runOpts ->
                                 try { runConfigMethod?.invoke(runOpts, "memory.enable_memory_arena_shrinkage", "cpu:0") } catch (_: Exception) {}
@@ -1022,7 +1057,8 @@ object TtsEngine {
         val tailLen = minOf((sampleRate * tailSec).toInt(), (speechEnd * 0.38f).toInt()).coerceAtLeast(400)
         val tailStart = (speechEnd - tailLen).coerceAtLeast(0)
 
-        val out = ArrayList<Float>(samples.size)
+        var out = FloatArray((samples.size * 1.15f).toInt().coerceAtLeast(1024))
+        var outLen = 0
         var pos = 0.0
         val maxIdx = samples.lastIndex - 1
 
@@ -1034,7 +1070,10 @@ object TtsEngine {
             if (abs(v) > 0.85f) {
                 v = sign(v) * (0.85f + 0.13f * tanh(((abs(v) - 0.85f) * 3.0).toDouble()).toFloat())
             }
-            out.add(v)
+            if (outLen == out.size) {
+                out = out.copyOf(out.size + (out.size ushr 1).coerceAtLeast(1024))
+            }
+            out[outLen++] = v
 
             val step = when {
                 pos < tailStart -> baseRate.toDouble()
@@ -1048,9 +1087,7 @@ object TtsEngine {
             pos += step
         }
 
-        val res = FloatArray(out.size)
-        for (i in out.indices) res[i] = out[i]
-        return res
+        return if (outLen == out.size) out else out.copyOf(outLen)
     }
 
     private fun trimSafe(samples: FloatArray, isContinuation: Boolean): FloatArray {

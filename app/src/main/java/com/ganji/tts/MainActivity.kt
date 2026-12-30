@@ -43,6 +43,7 @@ class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var stopRequested = false
+    private val playGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var activeTrack: AudioTrack? = null
 
     private val REQ_EXPORT_DICT = 1001
@@ -829,19 +830,31 @@ class MainActivity : Activity() {
                         .setMessage("آیا مطمئن هستید صدا «${entry.label}» حذف شود؟")
                         .setPositiveButton("حذف") { _, _ ->
                             stopPlayback()
-                            RavyarPrefs.deleteVoiceParams(this@MainActivity, entry.voiceKey)
-                            if (entry.kind == "en_piper") {
-                                val wasActive = VoiceManager.getActiveEnglishVoiceId(this@MainActivity) == entry.id
-                                VoiceManager.deleteEnglishVoice(this@MainActivity, entry.id)
-                                if (wasActive) executor.execute { EnglishEngine.switchVoice(applicationContext, VoiceManager.BUILTIN_EN_ID) }
-                            } else {
-                                val wasActive = RavyarPrefs.getActiveFaEngine(this@MainActivity) == "piper" &&
-                                    VoiceManager.getActiveVoiceId(this@MainActivity) == entry.id
-                                VoiceManager.deleteVoice(this@MainActivity, entry.id)
-                                if (wasActive) executor.execute { TtsEngine.switchVoice(applicationContext, VoiceManager.BUILTIN_ID) }
-                            }
-                            refreshVoicesUI(); updateStatusHeader()
                             dlg.dismiss()
+                            val appCtx = applicationContext
+                            RavyarPrefs.deleteVoiceParams(appCtx, entry.voiceKey)
+                            executor.execute {
+                                if (entry.kind == "en_piper") {
+                                    val wasActive = VoiceManager.getActiveEnglishVoiceId(appCtx) == entry.id
+                                    if (wasActive) {
+                                        VoiceManager.setActiveEnglishVoice(appCtx, VoiceManager.BUILTIN_EN_ID)
+                                        try { EnglishEngine.switchVoice(appCtx, VoiceManager.BUILTIN_EN_ID) } catch (_: Exception) {}
+                                    }
+                                    VoiceManager.deleteEnglishVoice(appCtx, entry.id)
+                                } else {
+                                    val wasActive = VoiceManager.getActiveVoiceId(appCtx) == entry.id
+                                    if (wasActive) {
+                                        VoiceManager.setActiveVoice(appCtx, VoiceManager.BUILTIN_ID)
+                                        try { TtsEngine.switchVoice(appCtx, VoiceManager.BUILTIN_ID) } catch (_: Exception) {}
+                                    }
+                                    VoiceManager.deleteVoice(appCtx, entry.id)
+                                }
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        refreshVoicesUI(); updateStatusHeader()
+                                    }
+                                }
+                            }
                         }
                         .setNegativeButton("انصراف", null).show()
                 }
@@ -1147,6 +1160,9 @@ class MainActivity : Activity() {
             REQ_IMPORT_FA_VOICE -> {
                 stopPlayback(); statusBadge.text = "⏳ در حال بررسی و نصب بسته صدای فارسی..."
                 executor.execute {
+                    val prevEngine = RavyarPrefs.getActiveFaEngine(applicationContext)
+                    val prevVoiceId = VoiceManager.getActiveVoiceId(applicationContext)
+                    var importedPiper: VoiceItem? = null
                     try {
                         when (val res = VoiceManager.importPersianSmart(applicationContext, uri)) {
                             is PersianImportResult.Cilla -> {
@@ -1157,9 +1173,9 @@ class MainActivity : Activity() {
                                 }
                             }
                             is PersianImportResult.Piper -> {
-                                RavyarPrefs.setActiveFaEngine(applicationContext, "piper")
-                                VoiceManager.setActiveVoice(applicationContext, res.item.id)
+                                importedPiper = res.item
                                 TtsEngine.switchVoice(applicationContext, res.item.id)
+                                RavyarPrefs.setActiveFaEngine(applicationContext, "piper")
                                 runOnUiThread {
                                     refreshVoicesUI(); updateStatusHeader()
                                     Toast.makeText(this, "✅ صدای «${res.item.name}» اضافه و فعال شد (روی آن بزنید تا سرعت و پیچش را تنظیم کنید)", Toast.LENGTH_LONG).show()
@@ -1167,6 +1183,11 @@ class MainActivity : Activity() {
                             }
                         }
                     } catch (e: Exception) {
+                        importedPiper?.let {
+                            VoiceManager.deleteVoice(applicationContext, it.id)
+                            RavyarPrefs.setActiveFaEngine(applicationContext, prevEngine)
+                            VoiceManager.setActiveVoice(applicationContext, prevVoiceId)
+                        }
                         runOnUiThread {
                             refreshVoicesUI(); updateStatusHeader()
                             Toast.makeText(this, "❌ خطا در وارد کردن صدا: ${e.message}", Toast.LENGTH_LONG).show()
@@ -1215,15 +1236,20 @@ class MainActivity : Activity() {
     }
 
     private fun stopPlayback() {
+        playGeneration.incrementAndGet()
         stopRequested = true
-        try { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop() } catch (_: Throwable) {}
+        val t = activeTrack
+        try { t?.pause(); t?.flush(); t?.stop() } catch (_: Throwable) {}
     }
 
     private fun speakText(text: String, forceLang: String = "fa") {
         if (text.isEmpty()) return
         stopPlayback()
+        val myGen = playGeneration.incrementAndGet()
         executor.execute {
+            if (playGeneration.get() != myGen) return@execute
             stopRequested = false
+            val isCancelled: () -> Boolean = { playGeneration.get() != myGen || stopRequested }
             var track: AudioTrack? = null
             try {
                 RavyarSynthesizer.synthesize(
@@ -1232,8 +1258,9 @@ class MainActivity : Activity() {
                     defaultLang = forceLang,
                     baseRate = 1.0f,
                     basePitch = 1.0f,
-                    isStopped = { stopRequested },
+                    isStopped = isCancelled,
                     onStart = { sr ->
+                        if (isCancelled()) return@synthesize false
                         val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(8192)
                         val t = AudioTrack.Builder()
                             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -1241,19 +1268,25 @@ class MainActivity : Activity() {
                             .setBufferSizeInBytes(minBuf * 2)
                             .setTransferMode(AudioTrack.MODE_STREAM)
                             .build()
+                        if (isCancelled()) {
+                            try { t.release() } catch (_: Throwable) {}
+                            return@synthesize false
+                        }
                         t.play()
                         track = t; activeTrack = t
                         true
                     },
                     onAudioBytes = { bytes, len ->
-                        if (stopRequested) false else { track?.write(bytes, 0, len); true }
+                        if (isCancelled()) false else { track?.write(bytes, 0, len); !isCancelled() }
                     }
                 )
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "خطا در پخش: ${e.message}", Toast.LENGTH_LONG).show() }
+                if (!isCancelled()) {
+                    runOnUiThread { Toast.makeText(this, "خطا در پخش: ${e.message}", Toast.LENGTH_LONG).show() }
+                }
             } finally {
+                if (activeTrack === track) activeTrack = null
                 try { track?.stop(); track?.release() } catch (_: Throwable) {}
-                if (activeTrack == track) activeTrack = null
             }
         }
     }

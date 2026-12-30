@@ -96,9 +96,10 @@ object VoiceManager {
 
     fun deleteVoice(context: Context, id: String) = synchronized(lock) {
         if (id == BUILTIN_ID) return
+        val wasActive = getActiveVoiceId(context) == id
+        if (wasActive) setActiveVoice(context, BUILTIN_ID)
         File(voicesRoot(context), id).deleteRecursively()
         saveCustomListLocked(context, listVoices(context).filter { it.id != id })
-        if (getActiveVoiceId(context) == id) setActiveVoice(context, BUILTIN_ID)
     }
 
     private fun enVoicesRoot(context: Context): File = File(context.applicationContext.filesDir, "voices_en").apply { mkdirs() }
@@ -158,9 +159,10 @@ object VoiceManager {
 
     fun deleteEnglishVoice(context: Context, id: String) = synchronized(lock) {
         if (id == BUILTIN_EN_ID) return
+        val wasActive = getActiveEnglishVoiceId(context) == id
+        if (wasActive) setActiveEnglishVoice(context, BUILTIN_EN_ID)
         File(enVoicesRoot(context), id).deleteRecursively()
         saveCustomEnListLocked(context, listEnglishVoices(context).filter { it.id != id })
-        if (getActiveEnglishVoiceId(context) == id) setActiveEnglishVoice(context, BUILTIN_EN_ID)
     }
 
     private fun queryDisplayName(context: Context, uri: Uri): String {
@@ -246,16 +248,26 @@ object VoiceManager {
         try {
             if (isZipFile(tmpFile)) {
                 var foundModel = false
+                var foundConfig = false
+                var configIsPreferred = false
                 ZipInputStream(FileInputStream(tmpFile)).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
                         val ename = entry.name.lowercase(Locale.ROOT)
                         if (!entry.isDirectory && !ename.contains("__macosx")) {
+                            val base = ename.substringAfterLast('/')
                             when {
                                 !foundModel && ename.endsWith(".onnx") -> {
                                     FileOutputStream(modelOut).use { zis.copyTo(it, 65536) }; foundModel = true
                                 }
-                                ename.endsWith(".json") -> FileOutputStream(cfgOut).use { zis.copyTo(it, 65536) }
+                                ename.endsWith(".json") -> {
+                                    val isPref = base.endsWith(".onnx.json") || base == "config.json" || base == "leda_config.json"
+                                    if (!foundConfig || (isPref && !configIsPreferred)) {
+                                        FileOutputStream(cfgOut).use { zis.copyTo(it, 65536) }
+                                        foundConfig = true
+                                        configIsPreferred = isPref
+                                    }
+                                }
                             }
                         }
                         zis.closeEntry(); entry = zis.nextEntry

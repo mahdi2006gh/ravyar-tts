@@ -63,8 +63,9 @@ class GanjiTtsService : TextToSpeechService() {
                 basePitch = pitch,
                 isStopped = { cancelled.get() },
                 onStart = { sr ->
-                    started = true
-                    callback.start(sr, AudioFormat.ENCODING_PCM_16BIT, 1) == TextToSpeech.SUCCESS
+                    val ok = callback.start(sr, AudioFormat.ENCODING_PCM_16BIT, 1) == TextToSpeech.SUCCESS
+                    if (ok) started = true
+                    ok
                 },
                 onAudioBytes = { bytes, length ->
                     if (cancelled.get()) return@synthesize false
@@ -83,12 +84,14 @@ class GanjiTtsService : TextToSpeechService() {
             Log.e("RavyarTTS", "Synthesis failed", e)
             cancelled.set(true)
             callback.error()
+        } finally {
+            if (activeCancel === cancelled) activeCancel = null
         }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_BACKGROUND || level >= TRIM_MEMORY_RUNNING_LOW) {
+        if ((level in TRIM_MEMORY_RUNNING_LOW..TRIM_MEMORY_RUNNING_CRITICAL) || level >= TRIM_MEMORY_BACKGROUND) {
             TtsEngine.trimMemory()
         }
     }

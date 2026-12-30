@@ -3,6 +3,7 @@ package com.ganji.tts
 import android.content.Context
 
 object CillaNormalizer {
+    private val _PRE_RE_1 = Regex("""\s+([.،؛؟!:])""")
     private const val ZWNJ = '\u200C'
     private val ONES = arrayOf("صفر", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه")
     private val TEENS = arrayOf("ده", "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده")
@@ -112,7 +113,7 @@ object CillaNormalizer {
             buildString(t.length) { for (ch in t) append(if (ch in ALLOWED) ch else ' ') },
             " ",
         ).replace(" $ZWNJ", " ").replace("$ZWNJ ", " ")
-            .replace(Regex("""\s+([.،؛؟!:])"""), "$1").trim()
+            .replace(_PRE_RE_1, "$1").trim()
         if (cleaned.isEmpty()) return emptyList()
         val pieces = mutableListOf<String>()
         for (sent in SENT_SPLIT_RE.split(cleaned)) {

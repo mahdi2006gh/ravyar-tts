@@ -19,6 +19,12 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 object EnglishEngine {
+    private val _PRE_RE_1 = Regex("""(?<=[.!?])\s+""")
+    private val _PRE_RE_2 = Regex("""\s+([.,!?;:])""")
+    private val _PRE_RE_3 = Regex("""(?<![A-Za-z])(?:[A-Za-z]\.){2,}[A-Za-z]?(?![A-Za-z])""")
+    private val _PRE_RE_4 = Regex("""(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])""")
+    private val _PRE_RE_5 = Regex("""\b(\d+)\.(\d+)\b""")
+    private val _PRE_RE_6 = Regex("""\b(\d+)\b""")
     const val DEFAULT_SR = 22050
     private const val ASSET_DIR = "ravyar_en"
     private const val STAMP = ".en_v300_ok"
@@ -28,7 +34,7 @@ object EnglishEngine {
     @Volatile private var activeVoiceId: String = ""
     @Volatile private var sampleRate: Int = DEFAULT_SR
     private var env: OrtEnvironment? = null
-    private var session: OrtSession? = null
+    @Volatile private var session: OrtSession? = null
     private var phonemeIdMap: HashMap<String, IntArray> = HashMap()
     private var bosId = 1; private var eosId = 2; private var padId = 0
     private var hasSid = false
@@ -277,7 +283,7 @@ object EnglishEngine {
         val cfgFile = if (customCfg.isFile) customCfg else File(defDir, "piper_voice.onnx.json")
 
         val cfg = JSONObject(cfgFile.readText(Charsets.UTF_8))
-        sampleRate = cfg.optJSONObject("audio")?.optInt("sample_rate", DEFAULT_SR)
+        val newSr = cfg.optJSONObject("audio")?.optInt("sample_rate", DEFAULT_SR)
             ?: cfg.optInt("sample_rate", DEFAULT_SR)
         val pidJson = cfg.getJSONObject("phoneme_id_map")
         val map = HashMap<String, IntArray>(pidJson.length() * 2)
@@ -287,24 +293,36 @@ object EnglishEngine {
             if (v is JSONArray) map[k] = IntArray(v.length()) { v.getInt(it) }
             else if (v is Number) map[k] = intArrayOf(v.toInt())
         }
-        phonemeIdMap = map
-        bosId = map["^"]?.firstOrNull() ?: 1
-        eosId = map["\$"]?.firstOrNull() ?: 2
-        padId = map["_"]?.firstOrNull() ?: 0
+        val newBos = map["^"]?.firstOrNull() ?: 1
+        val newEos = map["\$"]?.firstOrNull() ?: 2
+        val newPad = map["_"]?.firstOrNull() ?: 0
 
-        unloadSessionLocked()
         val opts = OrtSession.SessionOptions().apply {
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
             setIntraOpNumThreads(2)
+            setInterOpNumThreads(1)
             setMemoryPatternOptimization(false)
             try {
-                addConfigEntry("session.intra_op.allow_spinning", "0")
+                addConfigEntry("session.intra_op.allow_spinning", "1")
                 addConfigEntry("session.inter_op.allow_spinning", "0")
                 addConfigEntry("session.set_denormal_as_zero", "1")
+                addConfigEntry("session.enable_mem_reuse", "1")
             } catch (_: Exception) {}
         }
-        val newSess = env!!.createSession(customModel.absolutePath, opts)
-        opts.close()
-        hasSid = newSess.inputNames.contains("sid")
+        val newSess = try {
+            env!!.createSession(customModel.absolutePath, opts)
+        } finally {
+            try { opts.close() } catch (_: Exception) {}
+        }
+        val newHasSid = newSess.inputNames.contains("sid")
+        unloadSessionLocked()
+        sampleRate = newSr
+        phonemeIdMap = map
+        bosId = newBos
+        eosId = newEos
+        padId = newPad
+        hasSid = newHasSid
         session = newSess
         activeVoiceId = voiceId
     }
@@ -314,7 +332,7 @@ object EnglishEngine {
         if (session == null) return
         val matchLoudness = RavyarPrefs.isLoudnessMatch(ctx)
         val clean = normalizeNumbers(rawText)
-        val clauses = clean.split(Regex("""(?<=[.!?])\s+""")).map { it.trim() }.filter { it.isNotEmpty() }
+        val clauses = clean.split(_PRE_RE_1).map { it.trim() }.filter { it.isNotEmpty() }
         for ((idx, clause) in clauses.withIndex()) {
             if (isStopped()) break
             val ipa = textToIpa(clause)
@@ -441,7 +459,7 @@ object EnglishEngine {
                 else -> fallbackWordToIpa(low).takeIf { it.isNotEmpty() }?.let { out.add(it) }
             }
         }
-        return out.joinToString(" ").replace(Regex("""\s+([.,!?;:])"""), "$1").trim()
+        return out.joinToString(" ").replace(_PRE_RE_2, "$1").trim()
     }
 
     private fun fallbackWordToIpa(word: String): String {
@@ -475,17 +493,17 @@ object EnglishEngine {
     private fun normalizeNumbers(raw: String): String {
         var t = raw.replace("%", " percent ").replace("@", " at ").replace("_", " ").replace("/", " ")
         // تبدیل مخفف‌های نقطه‌دار مثل U.S.A. یا P.M. به USA و PM
-        t = Regex("""(?<![A-Za-z])(?:[A-Za-z]\.){2,}[A-Za-z]?(?![A-Za-z])""").replace(t) { m ->
+        t = _PRE_RE_3.replace(t) { m ->
             m.value.replace(".", "")
         }
         // جداسازی حرف و عدد (مثل A57 -> A 57، 5G -> 5 G، MP3 -> MP 3، 4K -> 4 K)
-        t = Regex("""(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])""").replace(t, " ")
-        t = Regex("""\b(\d+)\.(\d+)\b""").replace(t) { m ->
+        t = _PRE_RE_4.replace(t, " ")
+        t = _PRE_RE_5.replace(t) { m ->
             val a = m.groupValues[1].toIntOrNull()
             val bDigits = m.groupValues[2].map { enSmall(it - '0') }.joinToString(" ")
             if (a != null && a < 10000) "${enIntToWords(a)} point $bDigits" else m.value
         }
-        t = Regex("""\b(\d+)\b""").replace(t) { m ->
+        t = _PRE_RE_6.replace(t) { m ->
             val n = m.groupValues[1].toIntOrNull()
             if (n != null && n in 0..9999) enIntToWords(n)
             else m.groupValues[1].map { enSmall(it - '0') }.joinToString(" ")

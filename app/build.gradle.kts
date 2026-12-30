@@ -18,9 +18,8 @@ splits {
         applicationId = "com.ravyar.tts"
         minSdk = 24
         targetSdk = 35
-        versionCode = 300
-        versionName = "3.0.0"
-        val abiProp = (project.findProperty("abiList") as String?) ?: "arm64-v8a,armeabi-v7a"
+        versionCode = 301
+        versionName = "3.0.1"
         // ndk { abiFilters += abiProp.split(",").map { it.trim() }.filter { it.isNotEmpty() } } // disabled for ABI splits
     }
     signingConfigs {

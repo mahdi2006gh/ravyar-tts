@@ -11,6 +11,7 @@ import java.util.TimeZone
 object CustomDictionary {
     private const val PREF_NAME = "ganji_custom_dict"
     private const val KEY_JSON = "entries_json"
+    private const val KEY_LEGACY_EN_CLEANED = "legacy_en_defaults_cleaned_v1"
     private val lock = Any()
     private var cache: LinkedHashMap<String, String>? = null
 
@@ -19,9 +20,10 @@ object CustomDictionary {
     private var specialRules: List<Pair<Regex, String>> = emptyList()
     private var indexReady = false
 
-    private val tokenRegex = Regex("[\\u0600-\\u06FF\\u200C]+|[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*")
+    private val tokenRegex = Regex("[\u0600-\u06FF\u200C]+|[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*")
 
-    private val defaultEntries = linkedMapOf(
+    // مدخل‌های پیش‌فرض قدیمی انگلیسی‌به‌فارسی (صرفاً برای پاک‌سازی یک‌باره‌ی امن هنگام ارتقا)
+    private val legacyEnDefaults = mapOf(
         "Wi-Fi" to "وای‌فای", "TTS" to "تی تی اِس", "PDF" to "پی دی اِف",
         "VPN" to "وی پی اِن", "AI" to "اِی آی", "Android" to "اَندروید",
         "Telegram" to "تِلِگرام", "WhatsApp" to "واتساپ",
@@ -46,7 +48,7 @@ object CustomDictionary {
                 val pat = if (key.all { it.code < 128 }) {
                     Regex("(?i)(?<![A-Za-z0-9])${Regex.escape(key)}(?![A-Za-z0-9])")
                 } else {
-                    Regex("(?<![\\u0600-\\u06FF\\u200C])${Regex.escape(key)}(?![\\u0600-\\u06FF\\u200C])")
+                    Regex("(?<![\u0600-\u06FF\u200C])${Regex.escape(key)}(?![\u0600-\u06FF\u200C])")
                 }
                 specials.add(pat to rep)
             }
@@ -65,11 +67,26 @@ object CustomDictionary {
         val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val map = LinkedHashMap<String, String>()
         if (!prefs.contains(KEY_JSON)) {
-            map.putAll(defaultEntries)
             saveLocked(context, map)
+            prefs.edit().putBoolean(KEY_LEGACY_EN_CLEANED, true).apply()
         } else {
-            val obj = JSONObject(prefs.getString(KEY_JSON, "{}") ?: "{}")
-            for (k in obj.keys()) map[k] = obj.getString(k)
+            try {
+                val obj = JSONObject(prefs.getString(KEY_JSON, "{}") ?: "{}")
+                for (k in obj.keys()) map[k] = obj.getString(k)
+            } catch (_: Exception) {
+                map.clear()
+            }
+            if (!prefs.getBoolean(KEY_LEGACY_EN_CLEANED, false)) {
+                var removedAny = false
+                for ((k, v) in legacyEnDefaults) {
+                    if (map[k] == v) {
+                        map.remove(k)
+                        removedAny = true
+                    }
+                }
+                if (removedAny) saveLocked(context, map)
+                prefs.edit().putBoolean(KEY_LEGACY_EN_CLEANED, true).apply()
+            }
         }
         cache = map
         rebuildIndexLocked(map)
@@ -101,10 +118,12 @@ object CustomDictionary {
     }
 
     fun resetToDefaults(context: Context) = synchronized(lock) {
-        val map = LinkedHashMap(defaultEntries)
+        val map = LinkedHashMap<String, String>()
         cache = map
         rebuildIndexLocked(map)
         saveLocked(context, map)
+        context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_LEGACY_EN_CLEANED, true).apply()
     }
 
     fun exportToJson(context: Context): String {
@@ -214,7 +233,7 @@ object CustomDictionary {
             out = tokenRegex.replace(out) { m ->
                 val tok = m.value
                 if (tok[0].code < 128) aMap[tok.lowercase(Locale.ROOT)] ?: tok
-                else pMap[tok] ?: tok
+                else pMap[tok] ?: (if ('ي' in tok || 'ك' in tok) pMap[normKey(tok)] else null) ?: tok
             }
         }
         return out
